@@ -91,7 +91,7 @@ foreach ($enState['bookable'] as $o) $bnSeatInfo[(int) $o['id']] = en_seat_info(
 </style>
 <script>
 (function () {
-  var times = <?php echo json_encode(EN_CLASS_TIMES); ?>, f = document.getElementById('bnForm');
+  var times = <?php echo json_encode(en_class_times($pdo)); ?>, f = document.getElementById('bnForm');
   var $ = function (id) { return document.getElementById(id); };
   var csrfToken = <?php echo json_encode(csrf_token()); ?>;
   var checkoutRequestId = null, pollTimer = null, pollStart = 0;

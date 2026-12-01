@@ -90,7 +90,7 @@ ob_start();
             <td><?php echo $e($r['full_name']); ?><div class="small text-muted"><?php echo $e($r['email']); ?> · <?php echo $e($r['phone']); ?><?php echo $r['phone2'] ? ' / ' . $e($r['phone2']) : ''; ?></div>
                 <?php if ($r['note']): ?><div class="small">“<?php echo $e($r['note']); ?>”</div><?php endif; ?></td>
             <td><?php echo $e($r['course_title']); ?><div class="small text-muted"><?php echo $e($r['opening_title']); ?></div></td>
-            <td class="small"><?php echo $r['study_mode'] === 'physical' ? 'Physical · ' . $e(ucfirst((string) $r['campus'])) : 'Online'; ?><?php echo $r['class_time'] ? '<div class="text-muted">' . $e(EN_CLASS_TIMES[$r['study_mode']][$r['class_time']] ?? $r['class_time']) . '</div>' : ''; ?></td>
+            <td class="small"><?php echo $r['study_mode'] === 'physical' ? 'Physical · ' . $e(ucfirst((string) $r['campus'])) : 'Online'; ?><?php echo $r['class_time'] ? '<div class="text-muted">' . $e(en_time_label((string) $r['class_time'])) . '</div>' : ''; ?></td>
             <td><span class="badge bg-<?php echo $cls[$st] ?? 'secondary'; ?>"><?php echo $e(EN_STATUS_LABELS[$st] ?? $st); ?></span>
                 <?php if ($st === 'waiting' && $r['offered_at']): ?><div class="small text-muted">slot offered</div><?php endif; ?>
                 <?php if ($st === 'confirmed' && $r['invited_at']): ?><div class="small text-muted">invited <?php echo $e(date('j M', strtotime($r['invited_at']))); ?> · held until <?php echo $e(date('j M, g:i A', strtotime($r['hold_until']))); ?><?php echo $r['reminder_sent_at'] ? ' · reminded' : ''; ?></div><?php endif; ?>

@@ -105,7 +105,7 @@ ob_start();
       <?php if ($st === 'cancelled' && $b['reject_reason']): ?><p class="mt-2 text-sm text-red-700"><b>We could not confirm your payment.</b> Reason: <?php echo en_e($b['reject_reason']); ?>. You can book again and pay with the correct code.</p><?php endif; ?>
       <dl class="mt-4 divide-y divide-slate-100 text-sm">
         <?php foreach ([['Name', $b['full_name']], ['Course', $b['course_title']], ['Intake', $b['opening_title']], ['Classes start', $b['classes_start'] ? en_date($b['classes_start']) : ''],
-            ['Classes', ucfirst((string) $b['study_mode']) . ($b['campus'] ? ', ' . ucfirst((string) $b['campus']) : '') . ($b['class_time'] ? ', ' . (EN_CLASS_TIMES[$b['study_mode']][$b['class_time']] ?? '') : '')],
+            ['Classes', ucfirst((string) $b['study_mode']) . ($b['campus'] ? ', ' . ucfirst((string) $b['campus']) : '') . ($b['class_time'] ? ', ' . en_time_label((string) $b['class_time']) : '')],
             ['Booking fee', $b['payment_reference'] ? en_money((float) $b['payment_amount']) . ' · ' . ($b['payment_status'] === 'paid' ? 'paid' : 'waiting to be confirmed') : 'not paid yet'],
             ['Payment code', (string) $b['payment_reference']]] as [$k, $v]): if ($v === '' || $v === null) continue; ?>
           <div class="flex justify-between py-2 gap-4"><dt class="text-slate-500"><?php echo en_e($k); ?></dt><dd class="font-semibold text-right"><?php echo en_e($v); ?></dd></div>
@@ -155,7 +155,7 @@ ob_start();
         <form method="POST" class="mt-3 space-y-3" onsubmit="return confirm('Cancel this booking? The booking fee is NOT refunded.')"><?php echo csrf_field(); ?><input type="hidden" name="action" value="cancel">
           <p class="text-sm font-bold text-red-700">The booking fee is not refundable. If you cancel you do not get the <?php echo en_e(en_money((float) ($b['payment_amount'] ?: $cfg['booking_fee']))); ?> back, and your seat goes to someone else.</p>
           <button class="<?php echo $btn; ?> red">Cancel my booking</button></form></details>
-      <script>(function () { var times = <?php echo json_encode(EN_CLASS_TIMES); ?>, f = document.querySelector('input[name=study_mode]').form, sel = document.getElementById('mt');
+      <script>(function () { var times = <?php echo json_encode(en_class_times($pdo)); ?>, f = document.querySelector('input[name=study_mode]').form, sel = document.getElementById('mt');
         function fill() { var m = f.querySelector('input[name=study_mode]:checked').value, keep = sel.value || sel.getAttribute('data-selected'); sel.innerHTML = '';
           Object.keys(times[m]).forEach(function (k) { var o = document.createElement('option'); o.value = k; o.textContent = times[m][k]; if (k === keep) o.selected = true; sel.appendChild(o); });
           document.getElementById('mc').style.display = m === 'physical' ? '' : 'none'; }

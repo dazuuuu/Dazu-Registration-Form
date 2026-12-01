@@ -9,6 +9,7 @@ require_once __DIR__ . '/../../../app/v1/helpers/uploads.php';        // BASE_UR
 require_once __DIR__ . '/../../../app/v1/models/SettingModel.php';
 require_once __DIR__ . '/../../../app/v1/models/CourseModel.php';
 require_once __DIR__ . '/../../../app/v1/models/CourseCategoryModel.php';
+require_once __DIR__ . '/../../../app/v1/services/EnrolmentFeeService.php';
 
 // --- Admin guard ------------------------------------------------------
 Middleware::requireAdmin();
@@ -204,6 +205,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $settings->set('class_schedule_physical', mb_strimwidth(trim((string) ($_POST['class_schedule_physical'] ?? '')), 0, 240, ''));
         $settings->set('class_schedule_note', mb_strimwidth(trim((string) ($_POST['class_schedule_note'] ?? '')), 0, 500, ''));
         redirect_back('schedule', 'success', 'Class schedule saved.');
+    }
+
+    if ($action === 'save_class_times') {
+        $r = en_save_class_times($pdo, ['online' => (array) ($_POST['times_online'] ?? []), 'physical' => (array) ($_POST['times_physical'] ?? [])]);
+        redirect_back('schedule', $r['ok'] ? 'success' : null, $r['ok'] ? 'Book Now time slots saved.' : $r['error']);
     }
 
     if ($action === 'save_receipt') {
@@ -752,6 +758,46 @@ ob_start();
       <div class="divider"></div>
       <button class="btn btn-primary" type="submit"><i class="fa-solid fa-floppy-disk"></i> Save class schedule</button>
     </form>
+
+    <?php $bnTimes = en_class_times($pdo); ?>
+    <form class="panel" method="POST" id="classTimesForm">
+      <?php echo csrf_field(); ?>
+      <input type="hidden" name="action" value="save_class_times">
+      <h2>Book Now time slots</h2>
+      <p class="hint">The actual times a student can pick on "Book now". Add or remove as many as you like per study mode; at least one each.</p>
+
+      <div class="row">
+        <div class="field" style="margin:0;">
+          <label>Online classes</label>
+          <div id="ctOnline" class="ct-rows"></div>
+          <button class="btn btn-secondary btn-sm mt-2" type="button" data-ct-add="online"><i class="fa-solid fa-plus"></i> Add a time</button>
+        </div>
+        <div class="field" style="margin:0;">
+          <label>Physical classes</label>
+          <div id="ctPhysical" class="ct-rows"></div>
+          <button class="btn btn-secondary btn-sm mt-2" type="button" data-ct-add="physical"><i class="fa-solid fa-plus"></i> Add a time</button>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+      <button class="btn btn-primary" type="submit"><i class="fa-solid fa-floppy-disk"></i> Save time slots</button>
+    </form>
+    <style>.ct-rows .ct-row{display:flex;align-items:center;gap:8px;margin-bottom:6px}.ct-rows input[type=time]{max-width:160px}</style>
+    <script>
+    (function () {
+      var data = { online: <?php echo json_encode(array_keys($bnTimes['online'] ?? [])); ?>, physical: <?php echo json_encode(array_keys($bnTimes['physical'] ?? [])); ?> };
+      function addRow(mode, value) {
+        var box = document.getElementById(mode === 'online' ? 'ctOnline' : 'ctPhysical');
+        var row = document.createElement('div'); row.className = 'ct-row';
+        row.innerHTML = '<input type="time" name="times_' + mode + '[]" required><button type="button" class="btn btn-secondary btn-sm" aria-label="Remove"><i class="fa-solid fa-xmark"></i></button>';
+        row.querySelector('input').value = value || '';
+        row.querySelector('button').addEventListener('click', function () { row.remove(); });
+        box.appendChild(row);
+      }
+      ['online', 'physical'].forEach(function (mode) { (data[mode].length ? data[mode] : ['']).forEach(function (t) { addRow(mode, t); }); });
+      document.querySelectorAll('[data-ct-add]').forEach(function (btn) { btn.addEventListener('click', function () { addRow(btn.getAttribute('data-ct-add'), ''); }); });
+    })();
+    </script>
   <?php endif; ?>
 
   <?php if ($section === 'receipt'):

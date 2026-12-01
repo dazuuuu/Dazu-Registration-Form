@@ -207,7 +207,7 @@ if (!function_exists('en_installed')) {
         if (!$phone) return ['ok' => false, 'error' => 'Enter a valid Kenyan phone number, for example 0712 345 678 or +254 712 345 678.'];
         if ($phone2Raw !== '' && !$phone2) return ['ok' => false, 'error' => 'The secondary phone number is not valid. Leave it empty or use 07xx, 01xx or +254.'];
         if ($mode === '') return ['ok' => false, 'error' => 'Choose Online or Physical classes.'];
-        if (!isset(EN_CLASS_TIMES[$mode][$time])) return ['ok' => false, 'error' => 'Choose your preferred class time.'];
+        if (!isset(en_class_times($db)[$mode][$time])) return ['ok' => false, 'error' => 'Choose your preferred class time.'];
         if ($mode === 'physical' && $campus === '') return ['ok' => false, 'error' => 'Choose the campus: Nairobi or Thika.'];
         if (empty($in['consent'])) return ['ok' => false, 'error' => 'Please tick that you agree to be contacted about your booking.'];
 

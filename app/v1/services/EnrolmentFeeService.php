@@ -16,7 +16,8 @@
  */
 
 if (!defined('EN_CLASS_TIMES')) {
-    define('EN_CLASS_TIMES', ['online' => ['08:00' => '8:00 AM', '12:00' => '12:00 PM', '18:00' => '6:00 PM'], 'physical' => ['05:00' => '5:00 AM']]);
+    // Fallback only, used until the admin sets their own (Admin -> Settings -> Class Schedule -> Book Now time slots).
+    define('EN_CLASS_TIMES', ['online' => ['08:00' => '8:00 AM', '12:00' => '12:00 PM', '18:00' => '6:00 PM'], 'physical' => ['09:00' => '9:00 AM', '11:00' => '11:00 AM', '13:00' => '1:00 PM']]);
     define('EN_STATUS_LABELS', ['confirmed' => 'Confirmed', 'payment_received' => 'Payment code received', 'waiting' => 'Waiting list', 'converted' => 'Converted', 'expired' => 'Expired', 'cancelled' => 'Cancelled']);
     define('EN_PAY_LABELS', ['unpaid' => 'Not paid', 'paid' => 'Paid', 'waived' => 'Waived']);
 }
@@ -29,6 +30,51 @@ if (!function_exists('en_cfg')) {
     {
         if (!class_exists('SettingModel')) require_once __DIR__ . '/../models/SettingModel.php';
         return new SettingModel($db);
+    }
+
+    /** "09:00" -> "9:00 AM", for building a label when only the time itself is known. */
+    function en_time_label(string $hhmm): string
+    {
+        $t = \DateTimeImmutable::createFromFormat('!H:i', $hhmm);
+        return $t ? ltrim($t->format('g:i A'), '0') : $hhmm;
+    }
+
+    /**
+     * Book Now's class time choices, by study mode: ['online' => ['08:00' => '8:00 AM', ...], 'physical' => [...]].
+     * Admin-set (Admin -> Settings -> Class Schedule -> Book Now time slots); falls back to EN_CLASS_TIMES until set.
+     */
+    function en_class_times(PDO $db): array
+    {
+        $out = EN_CLASS_TIMES;
+        try {
+            $j = json_decode((string) en_setting_model($db)->get('en_class_times'), true);
+            if (is_array($j)) {
+                foreach (['online', 'physical'] as $mode) {
+                    if (empty($j[$mode]) || !is_array($j[$mode])) continue;
+                    $times = [];
+                    foreach ($j[$mode] as $hhmm) {
+                        if (is_string($hhmm) && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $hhmm)) $times[$hhmm] = en_time_label($hhmm);
+                    }
+                    if ($times) { ksort($times); $out[$mode] = $times; }
+                }
+            }
+        } catch (Throwable $e) {
+        }
+        return $out;
+    }
+
+    /** Saves the admin's Book Now time slots. $times: ['online' => ['08:00', ...], 'physical' => [...]]. @return array{ok:bool,error?:string} */
+    function en_save_class_times(PDO $db, array $times): array
+    {
+        $clean = [];
+        foreach (['online', 'physical'] as $mode) {
+            $list = array_values(array_unique(array_filter((array) ($times[$mode] ?? []), fn($t) => is_string($t) && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $t))));
+            if (!$list) return ['ok' => false, 'error' => ucfirst($mode) . ' classes need at least one time.'];
+            sort($list);
+            $clean[$mode] = $list;
+        }
+        en_setting_model($db)->set('en_class_times', json_encode($clean));
+        return ['ok' => true];
     }
 
     /** Fee and payment details (admin settings). */
@@ -524,7 +570,7 @@ if (!function_exists('en_cfg')) {
     {
         if (!in_array($b['status'], ['payment_received', 'confirmed', 'waiting'], true)) return ['ok' => false, 'error' => 'This booking can no longer be changed.'];
         $mode = $mode === 'physical' ? 'physical' : 'online';
-        if (!isset(EN_CLASS_TIMES[$mode][$time])) return ['ok' => false, 'error' => 'Choose a class time.'];
+        if (!isset(en_class_times($db)[$mode][$time])) return ['ok' => false, 'error' => 'Choose a class time.'];
         if ($mode === 'physical' && !in_array($campus, ['nairobi', 'thika'], true)) return ['ok' => false, 'error' => 'Choose the campus: Nairobi or Thika.'];
         $db->prepare("UPDATE enrolment_bookings SET study_mode = ?, class_time = ?, campus = ?, fee_kind = " . ($b['payment_reference'] ? "?" : "fee_kind") . " WHERE id = ?")
            ->execute($b['payment_reference'] ? [$mode, $time, $mode === 'physical' ? $campus : null, en_fee_kind($mode), (int) $b['id']] : [$mode, $time, $mode === 'physical' ? $campus : null, (int) $b['id']]);
@@ -765,14 +811,18 @@ if (!function_exists('en_cfg')) {
 
     function en_abs(string $path): string
     {
-        return function_exists('absolute_url') ? absolute_url($path) : rtrim((string) (function_exists('site_base_url') ? site_base_url() : ''), '/') . '/' . ltrim($path, '/');
+        // absolute_url()/site_base_url() never existed in this codebase, so this always silently fell through to
+        // a host-less relative path (broken in emails, opened outside a browser already on the site). Fixed to
+        // use the real helper (course_share.php), already proven correct for every other emailed/shared link.
+        if (!function_exists('course_share_absolute_url')) require_once __DIR__ . '/../helpers/course_share.php';
+        return course_share_absolute_url($path);
     }
 
     function en_summary_rows(array $b): array
     {
         $r = ['Booking number' => $b['reference'], 'Course' => $b['course_title'] ?? '', 'Intake' => $b['opening_title'] ?? ''];
         if (!empty($b['classes_start'])) $r['Classes start'] = en_date($b['classes_start']);
-        $r['Classes'] = ucfirst((string) $b['study_mode']) . ($b['campus'] ? ', ' . ucfirst((string) $b['campus']) . ' campus' : '') . (!empty($b['class_time']) ? ', ' . (EN_CLASS_TIMES[$b['study_mode']][$b['class_time']] ?? $b['class_time']) : '');
+        $r['Classes'] = ucfirst((string) $b['study_mode']) . ($b['campus'] ? ', ' . ucfirst((string) $b['campus']) . ' campus' : '') . (!empty($b['class_time']) ? ', ' . en_time_label((string) $b['class_time']) : '');
         return $r;
     }
 

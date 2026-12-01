@@ -11,7 +11,7 @@ if (!$c) sst_deny(404, 'That course was not found, or it was not shared with you
 $canEdit = $c['can_edit'];
 $ready = !array_filter(sst_checklist($db, $id), fn($i) => !$i['done']);
 $page_title = 'Content: ' . $c['title'];
-$extra_css = '<link rel="stylesheet" href="' . sst_e(url('assets/css/selfstudy-tutor.css')) . '?v=2">';
+$extra_css = '<link rel="stylesheet" href="' . sst_e(url('assets/css/selfstudy-tutor.css')) . '?v=5">';
 $cfg = ['csrf' => csrf_token(), 'endpoint' => $sst_base . 'api.php', 'course' => $id, 'readonly' => !$canEdit, 'mode' => 'content', 'download' => $sst_base . 'file.php?id=', 'questionsUrl' => $sst_base . 'questions.php?id=' . $id,
         'outline' => ssc_outline($db, $id), 'topicsPerAttempt' => SS2_TOPIC_QUESTIONS, 'siteUrl' => url('')];
 ob_start();
@@ -75,7 +75,21 @@ ob_start();
 </div>
 </div>
 <script type="application/json" id="sscCfg"><?php echo json_encode($cfg, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); ?></script>
-<script src="<?php echo sst_e(url('assets/js/selfstudy-editor.js')); ?>?v=1" defer></script>
+<script>
+// The sticky toolbar/outline must park just under the real page header (#asTop), never behind it — its height
+// isn't fixed (it wraps, and padding changes at different widths), so measure it instead of guessing a number.
+(function () {
+    function setH() {
+        var h = document.getElementById('asTop');
+        document.documentElement.style.setProperty('--ss-header-h', (h ? h.getBoundingClientRect().height : 64) + 'px');
+    }
+    setH();
+    window.addEventListener('resize', setH);
+    window.addEventListener('load', setH);
+})();
+</script>
+<script src="<?php echo sst_e(url('assets/js/selfstudy-codeblocks.js')); ?>?v=2"></script>
+<script src="<?php echo sst_e(url('assets/js/selfstudy-editor.js')); ?>?v=2" defer></script>
 <?php
 $content = ob_get_clean();
 require $sst_layout;

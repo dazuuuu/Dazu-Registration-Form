@@ -157,6 +157,7 @@
                 var t = r.topic; cur = t; selTopic = t.id; ver = t.version; conflict = false; dirty = false; savedAt = t.updated_at;
                 $('#sscNone').hidden = true; $('#sscEditor').hidden = false; $('#sscConflict').hidden = true;
                 title.value = t.title; title.disabled = RO || t.is_intro; body.innerHTML = t.html; video.value = t.video_id ? 'https://www.youtube.com/watch?v=' + t.video_id : ''; vlen.value = t.video_length || ''; paintThumb(); fillFiles(t.files);
+                if (window.DazuCodeBlocks) DazuCodeBlocks.decorate(body, { editable: !RO });
                 var other = $('#sscOther'); other.hidden = !(t.updated_by_other && savedAt && Date.now() / 1000 - savedAt < 900); if (!other.hidden) other.innerHTML = '<i class="fas fa-user-pen"></i> ' + esc(t.updated_by_other) + ' saved this topic ' + esc(ago(savedAt)) + '. Reload if they are still working on it.';
                 paintSaved(); renderTree(); try { history.replaceState(null, '', '#t=' + t.id); } catch (e) {}
                 openBank('topic:' + t.id, $('#sscQBox'));
@@ -164,15 +165,16 @@
         };
         if (dirty && !RO && !conflict) save(true).then(go); else go();
     }
-    function payload(force) { return { id: selTopic, title: title.value, html: body.innerHTML.replace(/^<br>$/, ''), video: video.value, video_length: vlen.value, version: ver, force: force ? 1 : 0 }; }
+    function cleanBodyHtml() { return window.DazuCodeBlocks ? DazuCodeBlocks.strip(body.innerHTML) : body.innerHTML; }   // never save the Copy button / language chip, only the real text
+    function payload(force) { return { id: selTopic, title: title.value, html: cleanBodyHtml().replace(/^<br>$/, ''), video: video.value, video_length: vlen.value, version: ver, force: force ? 1 : 0 }; }
     function save(manual, force) {
         clearTimeout(timer);
         if (RO || !cur || saving || (!dirty && !manual && !force)) return Promise.resolve();
-        saving = true; errBox.textContent = ''; var snap = body.innerHTML + '|' + title.value + '|' + video.value + '|' + vlen.value;
+        saving = true; errBox.textContent = ''; var snap = cleanBodyHtml() + '|' + title.value + '|' + video.value + '|' + vlen.value;
         return api('save_topic', payload(force)).then(function (r) {
             saving = false;
             if (r.ok) {
-                ver = r.version; savedAt = r.saved_at; var now = body.innerHTML + '|' + title.value + '|' + video.value + '|' + vlen.value; dirty = snap !== now; if (dirty) markDirty();
+                ver = r.version; savedAt = r.saved_at; var now = cleanBodyHtml() + '|' + title.value + '|' + video.value + '|' + vlen.value; dirty = snap !== now; if (dirty) markDirty();
                 var f = findTopic(selTopic); if (f && f.t.title !== r.title) { f.t.title = r.title; renderTree(); }
                 paintSaved(); return;
             }
@@ -194,6 +196,7 @@
         [title, video, vlen].forEach(function (el) { el.addEventListener('input', markDirty); });
         video.addEventListener('input', paintThumb);
         body.addEventListener('input', function () { if (body.innerHTML === '<br>') body.innerHTML = ''; markDirty(); });
+        body.addEventListener('ssc-lang-change', markDirty);   // a code block's language label was changed
         function keepRange() { var s = window.getSelection(); if (s.rangeCount && body.contains(s.anchorNode)) savedRange = s.getRangeAt(0).cloneRange(); }
         function restoreRange() { body.focus(); if (savedRange) { var s = window.getSelection(); s.removeAllRanges(); s.addRange(savedRange); } }
         body.addEventListener('keyup', keepRange); body.addEventListener('mouseup', keepRange); body.addEventListener('blur', keepRange);
@@ -213,7 +216,7 @@
             else if (c === 'bold') exec('bold'); else if (c === 'italic') exec('italic');
             else if (c === 'ul') exec('insertUnorderedList'); else if (c === 'ol') exec('insertOrderedList');
             else if (c === 'table') insertHtml('<table><tbody><tr><th>Heading</th><th>Heading</th></tr><tr><td>Cell</td><td>Cell</td></tr><tr><td>Cell</td><td>Cell</td></tr></tbody></table><p><br></p>');
-            else if (c === 'code') { var s = (window.getSelection().toString() || '').trim(); insertHtml('<pre><code>' + esc(s || 'your code here') + '</code></pre><p><br></p>'); }
+            else if (c === 'code') { var s = (window.getSelection().toString() || '').trim(); insertHtml('<pre data-lang=""><code>' + esc(s || 'your code here') + '</code></pre><p><br></p>'); if (window.DazuCodeBlocks) DazuCodeBlocks.decorate(body, { editable: !RO }); }
             else if (c === 'image') $('#sscImgInput').click();
             else if (c === 'video') { $('#sscVideoBox').scrollIntoView({ behavior: 'smooth', block: 'center' }); video.focus(); }
             else if (c === 'attach') $('#sscFileInput').click();

@@ -8,7 +8,7 @@ if (!function_exists('ss_clean_html')) {
     define('SS_HTML_ALLOW', [
         'p' => [], 'br' => [], 'hr' => [], 'h2' => [], 'h3' => [], 'h4' => [],
         'strong' => [], 'b' => [], 'em' => [], 'i' => [], 'u' => [], 's' => [], 'sub' => [], 'sup' => [], 'mark' => [],
-        'ul' => [], 'ol' => [], 'li' => [], 'blockquote' => [], 'pre' => [], 'code' => [],
+        'ul' => [], 'ol' => [], 'li' => [], 'blockquote' => [], 'pre' => ['data-lang'], 'code' => [],
         'table' => [], 'thead' => [], 'tbody' => [], 'tr' => [], 'th' => ['colspan', 'rowspan'], 'td' => ['colspan', 'rowspan'],
         'a' => ['href'], 'img' => ['src', 'alt'],
     ]);
@@ -53,6 +53,7 @@ if (!function_exists('ss_clean_html')) {
                 if ($name === 'href') { $ok = ss_safe_url($val, ['http', 'https', 'mailto']); if ($ok === null) $child->removeAttribute($attr->name); else $child->setAttribute('href', $ok); }
                 elseif ($name === 'src') { $ok = ss_safe_url($val, ['http', 'https'], true); if ($ok === null) $child->removeAttribute($attr->name); else $child->setAttribute('src', $ok); }
                 elseif ($name === 'colspan' || $name === 'rowspan') { $n = max(1, min(20, (int) $val)); $child->setAttribute($name, (string) $n); }
+                elseif ($name === 'data-lang') { $lang = trim((string) preg_replace('/[\x00-\x1f\x7f]+/u', '', $val)); $lang === '' ? $child->removeAttribute('data-lang') : $child->setAttribute('data-lang', mb_substr($lang, 0, 40)); }
             }
             if ($tag === 'a') { $child->setAttribute('rel', 'noopener noreferrer nofollow'); $child->setAttribute('target', '_blank'); }
             if ($tag === 'img') {

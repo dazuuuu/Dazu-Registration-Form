@@ -9,6 +9,7 @@ require_once __DIR__ . '/../../../app/v1/helpers/lms_files.php';
 require_once __DIR__ . '/../../../app/v1/models/Connection.php';
 require_once __DIR__ . '/../../../app/v1/services/StaffIdService.php';
 require_once __DIR__ . '/../../../app/v1/services/TutorIdService.php';
+require_once __DIR__ . '/../../../app/v1/helpers/profile_security.php';
 
 Middleware::requireTutor();
 $db = \Models\Connection::getInstance()->getConnection();
@@ -22,6 +23,7 @@ if (!$t) {
 
 require_once __DIR__ . '/../../../app/v1/helpers/profile_photo.php';
 pp_handle($db, $uid, $self);   // profile photo: change or delete
+psec_handle_post($db, $uid, $self, true);   // name + OTP-verified password change
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!csrf_verify($_POST['csrf_token'] ?? null)) {
@@ -70,6 +72,7 @@ if (empty($t['staff_no']) && idc_student_photo_file($db, $uid)) {
 $page_title = 'My profile & ID';
 ob_start();
 require __DIR__ . '/../../components/profile/photo_card.php';
+psec_card($db, $uid, true);
 $spVal = (string) ($t['specialties'] ?? '');
 ?>
 <form method="POST" class="card border-0 shadow-sm mb-3"><div class="card-body"><?php echo csrf_field(); ?><input type="hidden" name="action" value="specialties">

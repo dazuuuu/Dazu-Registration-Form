@@ -21,7 +21,8 @@ $shAvatar = !empty($sh['photo'])
     : '<span class="as-ava">' . $shE($shInitials ?: '?') . '</span>';
 ?>
 <?php if (empty($sh['hide_nav'])): ?>
-<aside class="as-side d-none d-lg-flex" aria-label="Main navigation">
+<script>(function(){try{if(localStorage.getItem('dazu-sidebar-collapsed')==='1')document.body.classList.add('as-collapsed');}catch(e){}})();</script>
+<aside class="as-side d-none d-lg-flex" id="asSide" aria-label="Main navigation">
     <a class="as-logo" href="<?php echo $shE($sh['items'][0][3] ?? '#'); ?>"><img src="<?php echo $shE(brand_url('logo')); ?>" alt="Dazu Training Institute"></a>
     <span class="as-role"><i class="fas fa-circle" style="font-size:.4rem"></i><?php echo $shE($sh['role']); ?></span>
     <nav class="as-nav">
@@ -43,6 +44,7 @@ $shAvatar = !empty($sh['photo'])
 <div class="<?php echo empty($sh['hide_nav']) ? 'as-body' : ''; ?>">
 <header class="as-top" id="asTop">
     <a class="as-mark d-lg-none" href="<?php echo $shE($sh['items'][0][3] ?? '#'); ?>"><img src="<?php echo $shE(brand_url('mark')); ?>" alt="Dazu"></a>
+    <button type="button" class="as-sidetoggle" id="asSideToggle" aria-controls="asSide" aria-expanded="true" aria-label="Hide sidebar"><i class="fas fa-bars"></i></button>
     <div class="as-title<?php echo !empty($sh['app_title']) ? ' d-none d-lg-block' : ''; ?>">
         <div class="t"><?php echo $shE($sh['title']); ?></div>
         <div class="s"><?php echo $shE($sh['subtitle'] ?? date('l, j F')); ?></div>
@@ -68,3 +70,14 @@ $shAvatar = !empty($sh['photo'])
         </div>
     </div>
 </header>
+<script>(function(){
+    var btn = document.getElementById('asSideToggle');
+    if (!btn) return;
+    function sync() { btn.setAttribute('aria-expanded', document.body.classList.contains('as-collapsed') ? 'false' : 'true'); }
+    sync();
+    btn.addEventListener('click', function () {
+        document.body.classList.toggle('as-collapsed');
+        try { localStorage.setItem('dazu-sidebar-collapsed', document.body.classList.contains('as-collapsed') ? '1' : '0'); } catch (e) {}
+        sync();
+    });
+})();</script>

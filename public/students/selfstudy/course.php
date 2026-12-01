@@ -129,7 +129,7 @@ $curModulePct = $curModule ? $curModule['percent'] : null;
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-    <link rel="stylesheet" href="<?php echo url('assets/css/selfstudy-study.css'); ?>?v=4">
+    <link rel="stylesheet" href="<?php echo url('assets/css/selfstudy-study.css'); ?>?v=5">
 </head>
 <body class="ss-study">
 <?php if ($ssPreview): ?><div class="ss-prev" role="status"><i class="fas fa-eye"></i> <b>Preview as student.</b> Nothing you do here is saved: no progress, answers or attempts. All topics are open so you can look around. <a href="<?php echo $e($closeUrl); ?>">Back to editing</a></div><?php endif; ?>
@@ -269,6 +269,7 @@ $curModulePct = $curModule ? $curModule['percent'] : null;
 </main>
 </div>
 <script type="application/json" id="ssCfg"><?php echo $cfgJson; ?></script>
+<script src="<?php echo url('assets/js/selfstudy-codeblocks.js'); ?>?v=2" defer></script>
 <script src="<?php echo url('assets/js/selfstudy-study.js'); ?>?v=1" defer></script>
 </body>
 </html>

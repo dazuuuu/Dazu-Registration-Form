@@ -51,9 +51,12 @@ $stmt->execute();
 $totalBlogs = $stmt->fetch(PDO::FETCH_ASSOC)['total'];
 
 require_once __DIR__ . '/../../../app/v1/helpers/profile_photo.php';
+require_once __DIR__ . '/../../../app/v1/helpers/profile_security.php';
 $db = $pdo;
 $uid = (int) $user_id;
-pp_handle($db, $uid, url('profile/admin/index.php'));   // profile photo: change or delete
+$self = url('profile/admin/index.php');
+pp_handle($db, $uid, $self);   // profile photo: change or delete
+psec_handle_post($db, $uid, $self, false);   // name is edited in the form below; password is OTP-verified
 
 // Handle profile update
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_profile'])) {
@@ -82,36 +85,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_profile'])) {
         $profile = $stmt->fetch();
     } else {
         $error = 'Failed to update profile';
-    }
-}
-
-// Handle password change
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['change_password'])) {
-    $current_password = $_POST['current_password'];
-    $new_password = $_POST['new_password'];
-    $confirm_password = $_POST['confirm_password'];
-    
-    $stmt = $pdo->prepare("SELECT password_hash FROM users WHERE id = :user_id");
-    $stmt->execute([':user_id' => $user_id]);
-    $user = $stmt->fetch();
-    
-    if (!password_verify($current_password, $user['password_hash'])) {
-        $error = 'Current password is incorrect';
-    } elseif ($new_password !== $confirm_password) {
-        $error = 'New passwords do not match';
-    } elseif (strlen($new_password) < 6) {
-        $error = 'Password must be at least 6 characters';
-    } else {
-        $new_hash = password_hash($new_password, PASSWORD_DEFAULT);
-        $stmt = $pdo->prepare("UPDATE users SET password_hash = :hash WHERE id = :user_id");
-        if ($stmt->execute([':hash' => $new_hash, ':user_id' => $user_id])) {
-            $success = 'Password changed successfully! Please login again.';
-            // Optionally logout and require re-login
-            // session_destroy();
-            // redirect(url('auth/login.php'));
-        } else {
-            $error = 'Failed to change password';
-        }
     }
 }
 
@@ -323,33 +296,16 @@ if ($error) {
             </div>
         </div>
         
-        <!-- Change Password -->
-        <div class="card-modern mt-4" id="change-password">
+        <!-- Change Password (OTP-verified) -->
+        <div class="card-modern mt-4">
             <div class="card-header-modern">
                 <i class="fas fa-key me-2"></i> Change Password
             </div>
             <div class="card-body">
-                <form method="POST">
-                    <div class="mb-3">
-                        <label class="form-label">Current Password</label>
-                        <input type="password" name="current_password" class="form-control" required>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">New Password</label>
-                        <input type="password" name="new_password" class="form-control" required>
-                        <small class="text-muted">Minimum 6 characters</small>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">Confirm New Password</label>
-                        <input type="password" name="confirm_password" class="form-control" required>
-                    </div>
-                    <button type="submit" name="change_password" class="btn-warning-custom">
-                        <i class="fas fa-key me-2"></i>Change Password
-                    </button>
-                </form>
+                <?php psec_card($db, $uid, false); ?>
             </div>
         </div>
-        
+
         <!-- Quick Actions -->
         <div class="card-modern mt-4">
             <div class="card-header-modern">

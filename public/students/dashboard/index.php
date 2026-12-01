@@ -149,29 +149,45 @@ $docsLink = url('students/documents/index.php'); require __DIR__ . '/../../compo
     <?php endif; ?>
 
     <div class="card-student">
-        <div class="card-head"><i class="fas fa-mobile-alt me-2"></i>Submit School Fees Payment</div>
+        <div class="card-head"><i class="fas fa-mobile-alt me-2"></i>Pay School Fees</div>
         <div class="card-body">
             <div class="alert alert-light border mb-3">
-                <strong>Amount due:</strong> KSh <?php echo number_format($nextAmount); ?><br>
-                <strong>Paybill:</strong> NCBA Paybill &middot; Account: Your Student ID (<?php echo htmlspecialchars($reg['registration_no']); ?>)
+                <strong>Amount due:</strong> KSh <?php echo number_format($nextAmount); ?>
             </div>
-            <form method="POST">
-                <?php echo csrf_field(); ?>
-                <div class="mb-3">
-                    <label class="form-label">M-Pesa Confirmation Code</label>
-                    <input type="text" name="mpesa_code" class="form-control" required
-                           placeholder="e.g. QGH7XXXXXX">
+            <div class="p-3 rounded border bg-light mb-3 text-center">
+                <div class="small text-muted text-uppercase fw-bold">Go to M-Pesa &rsaquo; Lipa na M-Pesa &rsaquo; Pay Bill</div>
+                <div class="row mt-2">
+                    <div class="col-6 border-end">
+                        <div class="small text-muted">Paybill</div>
+                        <div class="fs-4 fw-bold">4329721</div>
+                    </div>
+                    <div class="col-6">
+                        <div class="small text-muted">Account Number</div>
+                        <div class="fs-4 fw-bold"><?php echo htmlspecialchars($reg['registration_no']); ?></div>
+                    </div>
                 </div>
-                <div class="mb-3">
-                    <label class="form-label">Name / Phone used to pay</label>
-                    <input type="text" name="payer_reference" class="form-control" required
-                           placeholder="e.g. John Mwangi, 07XXXXXXXX"
-                           value="<?php echo htmlspecialchars($reg['full_name'] . ', ' . $reg['phone']); ?>">
-                </div>
-                <button type="submit" class="btn btn-brand w-100 py-2">
-                    <i class="fas fa-paper-plane me-1"></i> Submit Payment for Verification
-                </button>
-            </form>
+                <div class="small text-muted mt-2">Pay any amount towards your fees. It is matched to your account automatically — your balance updates within a minute, no code to submit.</div>
+            </div>
+            <details class="mb-2">
+                <summary class="small text-muted" style="cursor:pointer">Already paid and it hasn't reflected after a few minutes?</summary>
+                <form method="POST" class="mt-3">
+                    <?php echo csrf_field(); ?>
+                    <div class="mb-3">
+                        <label class="form-label">M-Pesa Confirmation Code</label>
+                        <input type="text" name="mpesa_code" class="form-control" required
+                               placeholder="e.g. QGH7XXXXXX">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Name / Phone used to pay</label>
+                        <input type="text" name="payer_reference" class="form-control" required
+                               placeholder="e.g. John Mwangi, 07XXXXXXXX"
+                               value="<?php echo htmlspecialchars($reg['full_name'] . ', ' . $reg['phone']); ?>">
+                    </div>
+                    <button type="submit" class="btn btn-outline-brand w-100 py-2">
+                        <i class="fas fa-paper-plane me-1"></i> Submit for manual verification
+                    </button>
+                </form>
+            </details>
         </div>
     </div>
 <?php endif; ?>

@@ -40,7 +40,7 @@ if (!function_exists('bkp_installed')) {
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) return ['ok' => false, 'error' => 'Enter a valid email address.'];
         if (!$phone) return ['ok' => false, 'error' => 'Enter a valid Kenyan phone number, for example 0712 345 678.'];
         if ($mode === '') return ['ok' => false, 'error' => 'Choose Online or Physical classes.'];
-        if (!isset(EN_CLASS_TIMES[$mode][$time])) return ['ok' => false, 'error' => 'Choose your preferred class time.'];
+        if (!isset(en_class_times($db)[$mode][$time])) return ['ok' => false, 'error' => 'Choose your preferred class time.'];
         if ($mode === 'physical' && $campus === '') return ['ok' => false, 'error' => 'Choose the campus: Nairobi or Thika.'];
         if (empty($in['consent'])) return ['ok' => false, 'error' => 'Please tick that you agree to be contacted about your booking.'];
 
@@ -58,6 +58,11 @@ if (!function_exists('bkp_installed')) {
 
         $payerPhone = trim((string) ($in['pay_phone'] ?? $in['phone'] ?? ''));
         $cfg = require __DIR__ . '/../config/mpesa.php';
+        // Booking payments are confirmed by THIS endpoint, never the store's checkout callback — build our own
+        // callback URL from the current request's own domain so it can never point at the wrong handler (or a
+        // stale local tunnel address left in config/mpesa.php's shared callback_url, meant for the store).
+        require_once __DIR__ . '/../helpers/course_share.php';
+        $cfg['callback_url'] = course_share_absolute_url(url('api/intake/stk_callback.php'));
         $mpesa = new MpesaService($cfg);
         $norm = $mpesa->normalizePhone($payerPhone);
         if (!$norm) return ['ok' => false, 'error' => 'Enter a valid Safaricom number for the M-Pesa prompt, for example 0712 345 678.'];

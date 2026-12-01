@@ -49,6 +49,7 @@ rsync "${RSYNC_OPTS[@]}" \
     --exclude 'v1/config/env.php' \
     --exclude 'v1/config/mail.php' \
     --exclude 'v1/config/mpesa.php' \
+    --exclude 'v1/config/mpesa_c2b.php' \
     --exclude 'v1/config/app.php' \
     --exclude '.env' \
     --exclude '.env.*' \

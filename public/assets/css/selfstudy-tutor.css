@@ -130,11 +130,18 @@ fieldset.sst-cols{border:0;margin:0;padding:0;min-width:0;display:grid;grid-temp
 }
 
 /* ---------- Content and Questions tabs ---------- */
+/* The shared portal shell wraps every page in .as-body{overflow-x:clip}. Per the CSS overflow spec, pairing
+   overflow-x:clip with the default overflow-y:visible forces overflow-y to compute as "auto" too — which makes
+   .as-body a scroll-establishing box, and position:sticky below then binds to THAT box instead of the real page
+   viewport, so the toolbar/outline just scroll away with the page instead of staying put. Restoring overflow-x
+   here (only on this editor page, scoped with :has()) removes that scroll box so sticky works against the real
+   viewport again, without touching the shared shell for every other portal page that uses it. */
+body:has(.ssc-grid) .as-body{overflow-x:visible}
 .sst-saved{font-size:13px;color:var(--mut)}.sst-saved.bad{color:var(--red);font-weight:600}
 .ssc-grid{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:22px;align-items:start}
 .ssc-main{display:flex;flex-direction:column;gap:20px;min-width:0}
 .ssc-outline,.ssc-main .sst-card,.ssc-mark{padding:22px 24px;overflow:visible}
-.ssc-outline{position:sticky;top:12px;max-height:calc(100vh - 40px);overflow:auto}
+.ssc-outline{position:sticky;top:calc(var(--ss-header-h, 64px) + 12px);max-height:calc(100vh - var(--ss-header-h, 64px) - 28px);overflow:auto;z-index:5}
 .ssc-outline h4,.ssc-mark h4{font-size:12.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--mut);margin:0 0 12px;font-weight:600}
 .ssc-otoggle{display:none}
 .ssc-row,.ssc-top,.ssc-modh{display:flex;align-items:center;gap:10px;padding:10px 8px;border-radius:10px;color:var(--ink);text-decoration:none;cursor:pointer;min-height:44px}
@@ -164,10 +171,35 @@ fieldset.sst-cols{border:0;margin:0;padding:0;min-width:0;display:grid;grid-temp
 .ssc-arow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
 .ssc-arow small{color:var(--mut)}
 .ssc-empty{text-align:center;color:var(--mut);padding:40px 10px}.ssc-empty i{font-size:32px;color:var(--g);opacity:.45}
-.ssc-tools{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;border:1px solid var(--line);border-radius:14px;padding:10px;margin:14px 0;background:#fff}
+.ssc-tools{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;border:1px solid var(--line);border-radius:14px;padding:10px;margin:14px 0;background:#fff;
+    position:sticky;top:calc(var(--ss-header-h, 64px) + 12px);z-index:5;box-shadow:0 6px 16px rgba(20,30,25,.1)}
 .ssc-tools::-webkit-scrollbar{display:none}
 .ssc-tools button{flex:0 0 auto;min-width:46px;height:46px;border:0;border-radius:11px;background:#f3f5f3;color:#2b2f32;font:700 15px/1 inherit;cursor:pointer}
 .ssc-tools button:hover{background:var(--gl);color:var(--gd)}.ssc-tools button:disabled{opacity:.4}
+
+/* Code block: Copy button + language label (editor version — see selfstudy-study.css for the read-only one) */
+.ssc-body pre{position:relative;padding-top:40px}
+.ssc-clabel{position:absolute;top:8px;left:14px;font:600 12px/1 ui-monospace,Consolas,monospace;letter-spacing:.03em;text-transform:none;color:#b7c4bd;cursor:pointer;user-select:none;display:inline-flex;align-items:center;gap:5px;padding:4px 2px}
+.ssc-clabel i{font-size:10px}
+.ssc-clabel.ro{cursor:default}
+.ssc-copybtn{position:absolute;top:6px;right:8px;min-width:64px;min-height:32px;padding:6px 12px;border:0;border-radius:8px;background:rgba(255,255,255,.12);color:#e9f1ec;font:600 12.5px/1 inherit;cursor:pointer}
+.ssc-copybtn:hover{background:rgba(255,255,255,.22)}
+.ssc-copybtn.ok{background:var(--g);color:#fff}
+
+/* Language picker (desktop dropdown / mobile bottom sheet) */
+.ssc-lpanel{position:absolute;z-index:80;width:260px;max-height:70vh;overflow:auto;background:#fff;border-radius:14px;box-shadow:0 14px 40px rgba(20,30,25,.25);border:1px solid var(--line);padding:10px}
+.ssc-lsearch{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:10px;padding:9px 12px;font:14px inherit;margin-bottom:6px}
+.ssc-lsearch:focus{outline:none;border-color:var(--g);box-shadow:0 0 0 3px var(--gl)}
+.ssc-llist{max-height:260px;overflow:auto}
+.ssc-lgroup{font:700 11px/1 inherit;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);padding:8px 8px 4px}
+.ssc-lopt{display:block;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:9px 10px;font:14px inherit;color:var(--ink);cursor:pointer}
+.ssc-lopt:hover{background:var(--gl);color:var(--gd)}
+.ssc-lother{border-top:1px solid var(--line);margin-top:6px;font-weight:600}
+.ssc-lother-box{display:flex;gap:6px;padding:8px}
+.ssc-lotherinput{flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:14px inherit}
+.ssc-lotherok{border:0;border-radius:8px;background:var(--g);color:#fff;font:600 13px inherit;padding:0 12px;cursor:pointer}
+.ssc-lpanel.sheet{position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;max-height:80vh;border-radius:18px 18px 0 0;box-shadow:0 -10px 30px rgba(20,30,25,.3);padding:8px 14px 18px}
+.ssc-lgrab{width:40px;height:4px;border-radius:99px;background:var(--line);margin:4px auto 10px}
 .ssc-body{min-height:260px;border:1px solid var(--line);border-radius:14px;padding:18px 20px;outline:none;max-width:none}
 .ssc-body:focus{border-color:var(--g);box-shadow:0 0 0 3px var(--gl)}
 .ssc-body:empty:before{content:attr(data-placeholder);color:#9aa0a4}
@@ -213,6 +245,7 @@ fieldset.sst-cols{border:0;margin:0;padding:0;min-width:0;display:grid;grid-temp
   .ssc-video{grid-template-columns:minmax(0,1fr)}.ssc-vic{display:none}.ssc-thumb{width:100%;max-width:300px}
   .ssc-outline,.ssc-main .sst-card,.ssc-mark{padding:16px}
   .ssc-qt .mk{margin-left:0}
+  .ssc-copybtn{min-height:36px;min-width:68px;padding:8px 14px}
 }
 
 /* ---------- Who sees it and Sharing tabs ---------- */

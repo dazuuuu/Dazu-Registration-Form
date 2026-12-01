@@ -89,6 +89,29 @@ class MpesaService {
     }
 
     /**
+     * One-time (or whenever the URLs change) call that tells Safaricom where to POST C2B Validation and
+     * Confirmation events for this shortcode (a Paybill, not the STK push shortcode). $responseType:
+     * 'Completed' auto-accepts every payment without calling Validation at all (used when "Account Number"
+     * validation is off on the paybill, i.e. any account number is accepted); 'Cancelled' requires Validation
+     * to explicitly accept each one first.
+     */
+    public function registerC2BUrls(string $shortcode, string $confirmationUrl, string $validationUrl, string $responseType = 'Completed'): array {
+        $token = $this->accessToken();
+        $url = $this->baseUrl() . '/mpesa/c2b/v1/registerurl';
+        $res = $this->httpPost($url, [
+            'ShortCode' => $shortcode,
+            'ResponseType' => $responseType,
+            'ConfirmationURL' => $confirmationUrl,
+            'ValidationURL' => $validationUrl,
+        ], [
+            'Authorization: Bearer ' . $token,
+            'Content-Type: application/json',
+        ]);
+        $j = json_decode($res, true);
+        return is_array($j) ? $j : ['errorMessage' => 'Invalid response from M-Pesa'];
+    }
+
+    /**
      * Extract the useful fields from a Daraja STK callback body.
      * Returns ['valid'=>bool, 'result_code'=>int, 'checkout_request_id'=>..,
      *          'receipt'=>.., 'phone'=>.., 'amount'=>..].

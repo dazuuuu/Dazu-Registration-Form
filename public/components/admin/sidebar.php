@@ -98,6 +98,11 @@ function isSmsSection($section) {
                 <i class="fas fa-tachometer-alt"></i>
                 <span>Dashboard</span>
             </a>
+            <a href="<?php echo url('admin/finance/index.php'); ?>"
+               class="nav-link <?php echo $current_dir == 'finance' ? 'active' : ''; ?>">
+                <i class="fas fa-sack-dollar"></i>
+                <span>Finance</span>
+            </a>
             <?php if (empty($_SESSION['tutor_admin']) && (int) $role_id === 2): ?>
             <a href="<?php echo url('admin/expenses/index.php'); ?>"
                class="nav-link <?php echo $current_dir == 'expenses' ? 'active' : ''; ?>">
@@ -664,6 +669,7 @@ $adm_sheets = [
         ['Course subjects', 'admin/courses/subjects.php', 'fa-list-ol'],
         ['Free courses', 'admin/free-courses/index.php', 'fa-gift'],
         ['Course ads', 'admin/course-ads/index.php', 'fa-bullhorn'],
+        ['Finance', 'admin/finance/index.php', 'fa-sack-dollar'],
         ['Classes', 'admin/courses/classes.php', 'fa-layer-group'],
         ['Pending approvals', 'admin/registrations/index.php?status=pending', 'fa-user-clock'],
         ['Tutors', 'admin/tutors/index.php', 'fa-chalkboard-teacher'],
