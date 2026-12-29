@@ -45,11 +45,11 @@ document.addEventListener('DOMContentLoaded', () => {
       if (panel) {
         const parts = panel.querySelectorAll('.dazu-hero__eyebrow, .dazu-hero__title, .dazu-hero__text, .dazu-hero__ctas, .dazu-hero__foot');
         gsap.from(parts, {
-          y: 55, opacity: 0, duration: .9, stagger: .12, ease: 'power3.out',
+          y: 30, opacity: 0, duration: .55, stagger: .07, ease: 'power3.out',
           clearProps: 'transform,opacity'
         });
         gsap.from(panel.querySelector('.dazu-hero__media'), {
-          opacity: 0, scale: .85, y: 48, duration: 1.15, ease: 'power2.out',
+          opacity: 0, scale: .92, y: 24, duration: .65, ease: 'power2.out',
           clearProps: 'transform,opacity'
         });
       }
@@ -94,28 +94,28 @@ document.addEventListener('DOMContentLoaded', () => {
         el.setAttribute('data-dazu-enter', '');
         el.style.opacity = state.amount;
         if (heading) {
-          el.style.translate = '0 ' + remaining * 52 + 'px';
+          el.style.translate = '0 ' + remaining * 28 + 'px';
           el.style.clipPath = 'inset(0 0 ' + remaining * 100 + '% 0)';
         } else if (card) {
-          el.style.translate = (-side * remaining * 64) + 'px ' + (remaining * 98) + 'px';
-          el.style.scale = 1 - remaining * .18;
-          el.style.rotate = (side * remaining * 7) + 'deg';
+          el.style.translate = (-side * remaining * 34) + 'px ' + (remaining * 50) + 'px';
+          el.style.scale = 1 - remaining * .1;
+          el.style.rotate = (side * remaining * 4) + 'deg';
         } else {
-          el.style.translate = '0 ' + remaining * 62 + 'px';
+          el.style.translate = '0 ' + remaining * 32 + 'px';
         }
       }
 
-      // Spread the motion over a third of the viewport. Reversing the scroll
-      // reverses the exact same frames, even halfway through the reveal.
+      // Spread the motion over a short stretch of the viewport, finishing well before the
+      // element reaches mid-screen — a fast scroll never outruns it and leaves a blank gap.
       const motion = gsap.to(state, {
         amount: 1, paused: true, ease: 'sine.inOut', onUpdate: draw
       });
       ScrollTrigger.create({
         trigger: el,
-        start: 'clamp(top ' + (96 - delay) + '%)',
-        end: 'clamp(top ' + (61 - delay) + '%)',
+        start: 'clamp(top ' + (92 - delay) + '%)',
+        end: 'clamp(top ' + (74 - delay) + '%)',
         animation: motion,
-        scrub: .22,
+        scrub: .1,
         onRefresh: trigger => {
           // Always leave content readable on short pages and at the end of the page.
           if (trigger.end - trigger.start <= 1 || !el.getClientRects().length) {

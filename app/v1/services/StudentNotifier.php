@@ -6,6 +6,8 @@ require_once __DIR__ . '/RegistrationFormGenerator.php';
 require_once __DIR__ . '/AdmissionLetterGenerator.php';
 require_once __DIR__ . '/../helpers/course_fee_structure.php';
 require_once __DIR__ . '/../helpers/mail_settings.php';
+require_once __DIR__ . '/../helpers/fee_payment_instructions.php';
+require_once __DIR__ . '/../helpers/course_duration.php';
 require_once __DIR__ . '/SmsService.php';
 
 if (!class_exists('StudentNotifier')) {
@@ -455,6 +457,33 @@ class StudentNotifier {
         }
     }
 
+    /**
+     * For a diploma admission, tells both the student and parent/guardian the Paybill + account number
+     * to pay school fees with (diploma students have a lifetime account number, so this only ever needs
+     * saying once, at admission). Best-effort: never blocks the caller.
+     * @return bool true if the course is diploma but no guardian phone is on file yet (student still got their own SMS)
+     */
+    private function sendDiplomaPaymentInfo(array $reg, ?array $course): bool {
+        if (!$course || course_qualification($course) !== 'diploma') {
+            return false;
+        }
+        $regNo = (string) ($reg['registration_no'] ?? '');
+        if ($regNo === '') {
+            return false;
+        }
+        $line = fee_payment_instructions_line(['registration_no' => $regNo]);
+        $this->sms($reg, 'School fees: ' . $line . ' Keep this account number for every payment — ' . $this->companyName . '.');
+
+        $registrationId = (int) ($reg['registration_id'] ?? $reg['id'] ?? 0);
+        $guardianPhone = $registrationId ? $this->guardianPhone($registrationId) : '';
+        if ($guardianPhone === '') {
+            return true;
+        }
+        $this->smsTo($guardianPhone, 'Dear parent/guardian, ' . ($reg['full_name'] ?? 'your child') . ' has been admitted to '
+            . ($course['title'] ?? 'a diploma course') . ' at ' . $this->companyName . '. School fees: ' . $line);
+        return false;
+    }
+
     public function sendRegistrationApproved(array $reg, string $tempPassword, array $course = []): array {
         $course = $this->courseForRegistration($reg, $course);
         $data = $this->baseData($reg);
@@ -468,6 +497,7 @@ class StudentNotifier {
 
         $this->sms($reg, 'Congratulations ' . ($reg['full_name'] ?? 'there') . '! You have been admitted to ' . ($course['title'] ?? 'your course') . ' at '
             . $this->companyName . '. Registration No: ' . $data['registration_no'] . '. Login: ' . $data['username'] . ' / ' . $tempPassword . '. ' . $this->loginUrl);
+        $guardianMissing = $this->sendDiplomaPaymentInfo($reg, $course);
 
         $tmp = AdmissionLetterGenerator::writeTempPdf($data, $course ?? []);
         try {
@@ -478,7 +508,7 @@ class StudentNotifier {
                     'name' => AdmissionLetterGenerator::fileName($data),
                 ];
             }
-            return $this->send(
+            $result = $this->send(
                 (string) $reg['email'],
                 (string) ($reg['full_name'] ?? $reg['name'] ?? 'Student'),
                 'registration_approved',
@@ -489,6 +519,8 @@ class StudentNotifier {
                 false,
                 'admissions'
             );
+            $result['guardian_phone_missing'] = $guardianMissing;
+            return $result;
         } finally {
             if ($tmp && is_file($tmp)) {
                 @unlink($tmp);
@@ -515,6 +547,7 @@ class StudentNotifier {
 
         $smsResult = $this->sms($reg, 'Welcome to ' . $this->companyName . '! Your Registration No: ' . $data['registration_no'] . '. Login: ' . $data['username']
             . ' / ' . $tempPassword . '. ' . $this->loginUrl);
+        $guardianMissing = $this->sendDiplomaPaymentInfo($reg, $course);
 
         $tmp = AdmissionLetterGenerator::writeTempPdf($data, $course ?? []);
         try {
@@ -540,12 +573,26 @@ class StudentNotifier {
             // SMTP mailbox no longer has to be reported as an outright failure when SMS got through.
             $result['sms_ok'] = !empty($smsResult['ok']);
             $result['sms_message'] = $smsResult['message'] ?? '';
+            $result['guardian_phone_missing'] = $guardianMissing;
             return $result;
         } finally {
             if ($tmp && is_file($tmp)) {
                 @unlink($tmp);
             }
         }
+    }
+
+    /**
+     * Admin-triggered: "prompt this student to pay" — an ad-hoc SMS with the Paybill + account number,
+     * sent to whichever phone the admin picked (the student's own, the parent/guardian's, or a number
+     * typed in by hand). $amount is optional; when given, the message asks for that exact amount.
+     * @return array{ok:bool, message:string}
+     */
+    public function sendFeeReminder(array $reg, string $toPhone, ?float $amount = null): array {
+        $line = fee_payment_instructions_line($reg, $amount);
+        $message = 'Dear ' . ($reg['full_name'] ?? 'Student') . ', this is a reminder of your pending school fees at '
+            . $this->companyName . '. ' . $line;
+        return $this->smsTo($toPhone, $message);
     }
 
     public function sendPaymentSubmitted(array $reg, array $payment): array {

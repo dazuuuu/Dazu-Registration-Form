@@ -35,24 +35,26 @@ $countId = 'dazu-home-courses-count';
 $emptyId = 'dazu-home-courses-empty';
 $showSearch = false;   // the homepage section is a showcase, not a search page
 ?>
-<section class="py-24 bg-white" id="popular-courses">
+<section class="pt-4 pb-10 md:py-24 bg-white" id="popular-courses">
   <div class="max-w-[1280px] mx-auto px-4 md:px-8 lg:px-12">
-    <div class="max-w-xl mx-auto space-y-3 mb-10 text-center">
-      <h2 class="text-3xl font-extrabold tracking-tight text-slate-950 relative inline-block pb-3">
+    <div class="max-w-xl mx-auto space-y-3 mb-6 md:mb-10 text-center">
+      <h2 class="text-2xl md:text-3xl font-extrabold tracking-tight text-slate-950 relative inline-block pb-3">
         Our Courses
         <span class="absolute bottom-0 left-1/4 right-1/4 h-[3px] bg-[#15A24A] rounded-full"></span>
       </h2>
-      <p class="text-slate-400 text-xs font-semibold uppercase tracking-widest pt-2">
+      <p class="hidden md:block text-slate-400 text-xs font-semibold uppercase tracking-widest pt-2">
         Explore Our Top Technology Certification Tracks
       </p>
     </div>
 
     <?php if (!empty($popularCategories)): ?>
+      <div class="hidden md:block">
       <?php
       $courseCategories = $popularCategories;
       $gridId = 'dazu-home-courses-grid';
       include __DIR__ . '/dazu_course_category_cards.php';
       ?>
+      </div>
     <?php endif; ?>
 
     <?php if (empty($popularCourses)): ?>
@@ -79,14 +81,14 @@ $showSearch = false;   // the homepage section is a showcase, not a search page
       </div>
     <?php endif; ?>
 
-    <div class="text-center mt-12 mb-6" style="margin-top: 3.5rem; margin-bottom: 2rem;">
+    <div class="text-center mt-6 mb-4 md:mt-12 md:mb-6" style="margin-top: 1.5rem;">
       <a href="<?php echo url('courses/index.php'); ?>"
          class="inline-flex items-center justify-center gap-2 rounded-full px-8 py-4 bg-[#15A24A] hover:bg-[#128a3e] text-white text-xs font-extrabold uppercase tracking-widest shadow-lg shadow-green-200 transition-all hover:-translate-y-0.5 focus:outline-none focus:ring-4 focus:ring-green-100">
         View All Courses <span aria-hidden="true">&rarr;</span>
       </a>
     </div>
 
-    <div class="mt-16 pt-12 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 text-left">
+    <div class="hidden md:grid mt-16 pt-12 border-t border-slate-100 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 text-left">
       <?php
       $features = [
           ['icon' => 'briefcase', 'title' => 'Hands-on Projects', 'text' => 'Build real-world projects.'],

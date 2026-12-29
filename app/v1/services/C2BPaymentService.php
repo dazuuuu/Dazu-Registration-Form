@@ -142,10 +142,31 @@ if (!function_exists('c2b_cfg')) {
         return $db->query("SELECT * FROM c2b_transactions WHERE status = 'unmatched' ORDER BY id DESC LIMIT " . max(1, $limit))->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    /** Recent transactions of any status, for the Finance overview. */
-    function c2b_recent(PDO $db, int $limit = 50): array
+    /**
+     * Recent transactions for the Finance overview, newest first.
+     * @param array{diploma_only?:bool, from?:string, to?:string} $filters from/to are Y-m-d dates (inclusive), in the site's local day.
+     */
+    function c2b_recent(PDO $db, int $limit = 50, array $filters = []): array
     {
-        return $db->query("SELECT t.*, r.full_name, r.registration_no FROM c2b_transactions t LEFT JOIN registrations r ON r.id = t.registration_id
-                            ORDER BY t.id DESC LIMIT " . max(1, $limit))->fetchAll(PDO::FETCH_ASSOC);
+        $where = [];
+        $params = [];
+        if (!empty($filters['diploma_only'])) {
+            $where[] = "r.registration_no REGEXP '^DD[A-Z]+/[0-9]+/[0-9]{2}$'";
+        }
+        if (!empty($filters['from'])) {
+            $where[] = 't.created_at >= ?';
+            $params[] = $filters['from'] . ' 00:00:00';
+        }
+        if (!empty($filters['to'])) {
+            $where[] = 't.created_at <= ?';
+            $params[] = $filters['to'] . ' 23:59:59';
+        }
+        $sql = "SELECT t.*, r.full_name, r.registration_no, c.qualification, c.duration_months
+                FROM c2b_transactions t LEFT JOIN registrations r ON r.id = t.registration_id LEFT JOIN courses c ON c.id = r.course_id"
+             . ($where ? ' WHERE ' . implode(' AND ', $where) : '')
+             . ' ORDER BY t.id DESC LIMIT ' . max(1, $limit);
+        $st = $db->prepare($sql);
+        $st->execute($params);
+        return $st->fetchAll(PDO::FETCH_ASSOC);
     }
 }

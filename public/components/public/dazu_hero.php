@@ -104,10 +104,12 @@ if (isset($pdo) && $pdo instanceof PDO) {
    never intercepted by the service worker, so this cannot go stale on deploy. */
 .dazu-hero {
   position: relative;
-  padding: 3.5rem 0 4.5rem;
+  padding: 2.25rem 0 2rem;
   background: #fff;
   overflow: hidden;
 }
+@media (min-width: 768px) { .dazu-hero { padding: 3.5rem 0 4.5rem; } }
+
 .dazu-hero__inner { max-width: 1280px; margin: 0 auto; padding: 0 1rem; }
 @media (min-width: 768px) { .dazu-hero__inner { padding: 0 2rem; } }
 @media (min-width: 1024px) { .dazu-hero__inner { padding: 0 3rem; } }
@@ -290,6 +292,16 @@ if (isset($pdo) && $pdo instanceof PDO) {
 @media (prefers-reduced-motion: reduce) {
   .dazu-hero__btn, .dazu-hero__dot { transition: none; }
   .dazu-hero__btn:hover { transform: none; }
+}
+
+/* Mobile: title + subtitle only — no media, no buttons, no checklist — straight into Our Courses below.
+   Placed last in this stylesheet so it wins over the earlier same-specificity rules above (CSS source
+   order, not just the media query, decides the winner when specificity ties). */
+@media (max-width: 767px) {
+  .dazu-hero__media,
+  .dazu-hero__ctas,
+  .dazu-hero__foot { display: none; }
+  .dazu-hero__panel { grid-template-columns: 1fr; gap: 0; }
 }
 </style>
 

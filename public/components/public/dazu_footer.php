@@ -19,7 +19,7 @@ $contact = site_contact_settings();
     <div class="grid grid-cols-2 <?php echo $gridMd; ?> gap-12 <?php echo $showBottom ? 'mb-16' : 'mb-2'; ?>">
       <div class="col-span-2 md:col-span-1">
         <a href="<?php echo url('/'); ?>" class="inline-block group mb-5">
-          <img src="<?php echo htmlspecialchars(brand_url('logo')); ?>" alt="Dazu Training Institute" class="h-14 w-auto transition-transform duration-300 group-hover:scale-105">
+          <img src="<?php echo htmlspecialchars(dazu_asset_v('images/logo/dazu-logo-white.png')); ?>" alt="Dazu Training Institute" class="h-14 w-auto transition-transform duration-300 group-hover:scale-105">
         </a>
         <?php
         $fPhone = trim((string) ($contact['footer_phone'] ?? '')); $fEmail = trim((string) ($contact['footer_email'] ?? ''));

@@ -42,7 +42,8 @@ function acc_tabs(string $on, int $pending = 0, int $pendingExpenses = 0): strin
 {
     $tabs = ['index.php' => ['Overview', 'fa-chart-pie'], 'requests.php' => ['Requests', 'fa-inbox'], 'record.php' => ['Record expenses', 'fa-table-cells'],
              'expenses.php' => ['View expenses', 'fa-receipt'], 'expense_categories.php' => ['Categories', 'fa-tags'],
-             'statement.php' => ['Statement', 'fa-file-invoice-dollar']];
+             'statement.php' => ['Statement', 'fa-file-invoice-dollar'], 'income_statement.php' => ['Income statement', 'fa-scale-balanced'],
+             'transactions.php' => ['Transactions', 'fa-table-list']];
     $badges = ['requests.php' => $pending, 'expenses.php' => $pendingExpenses];
     $h = '<div class="d-flex flex-wrap gap-2 mb-3">';
     foreach ($tabs as $file => [$label, $icon]) {

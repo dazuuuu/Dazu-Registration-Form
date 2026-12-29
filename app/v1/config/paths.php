@@ -279,6 +279,19 @@ if (!function_exists('settings_asset_url')) {
             $cleanRel = substr($cleanRel, strlen(ltrim(WEB_ROOT, '/') . '/'));
         }
 
+        // A smaller WebP copy sitting next to a PNG/JPEG original (same name, .webp
+        // extension) — some upload paths already produce one — is served instead
+        // when the browser supports it, so pages don't ship a multi-MB PNG when a
+        // ~15% sized WebP of the same picture already exists on disk.
+        $ext = strtolower(pathinfo($cleanRel, PATHINFO_EXTENSION));
+        if (in_array($ext, ['png', 'jpg', 'jpeg'], true)
+            && str_contains((string) ($_SERVER['HTTP_ACCEPT'] ?? ''), 'image/webp')) {
+            $webpRel = substr($cleanRel, 0, -strlen($ext)) . 'webp';
+            if (is_file(public_path($webpRel))) {
+                $cleanRel = $webpRel;
+            }
+        }
+
         $fullUrl = url($cleanRel);
 
         // Append file modification time to bust browser / service worker cache

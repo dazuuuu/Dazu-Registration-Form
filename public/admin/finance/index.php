@@ -255,7 +255,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $installed) {
 $cfg = c2b_cfg();
 $cfgReady = !empty($cfg['consumer_key']) && !empty($cfg['consumer_secret']) && !empty($cfg['shortcode']);
 $unmatched = $installed ? c2b_unmatched($pdo) : [];
-$recent = $installed ? c2b_recent($pdo, 50) : [];
+$txFilters = [
+    'diploma_only' => !empty($_GET['diploma_only']),
+    'from' => trim((string) ($_GET['from'] ?? '')),
+    'to' => trim((string) ($_GET['to'] ?? '')),
+];
+$recent = $installed ? c2b_recent($pdo, 200, $txFilters) : [];
 $monthTotal = 0.0; $monthCount = 0;
 if ($installed) {
     $st = $pdo->query("SELECT COALESCE(SUM(trans_amount),0), COUNT(*) FROM c2b_transactions WHERE status = 'matched' AND created_at >= DATE_FORMAT(UTC_TIMESTAMP(), '%Y-%m-01')");
@@ -330,6 +335,15 @@ ob_start();
     </div>
 
     <div class="card"><div class="card-header fw-semibold">Recent payments</div>
+    <div class="card-body py-2 border-bottom">
+        <form method="GET" class="row g-2 align-items-center small">
+            <div class="col-auto"><label class="form-check"><input type="checkbox" class="form-check-input" name="diploma_only" value="1" onchange="this.form.submit()" <?php echo $txFilters['diploma_only'] ? 'checked' : ''; ?>> <span class="form-check-label">Diploma only</span></label></div>
+            <div class="col-auto"><input type="date" name="from" class="form-control form-control-sm" value="<?php echo $e($txFilters['from']); ?>" placeholder="From"></div>
+            <div class="col-auto"><input type="date" name="to" class="form-control form-control-sm" value="<?php echo $e($txFilters['to']); ?>" placeholder="To"></div>
+            <div class="col-auto"><button class="btn btn-sm btn-outline-secondary">Filter</button></div>
+            <?php if ($txFilters['diploma_only'] || $txFilters['from'] || $txFilters['to']): ?><div class="col-auto"><a href="<?php echo $e(url('admin/finance/index.php')); ?>" class="small">Clear</a></div><?php endif; ?>
+        </form>
+    </div>
     <div class="table-responsive"><table class="table table-sm align-middle mb-0">
         <thead><tr><th>When</th><th>Student</th><th>Account typed</th><th class="text-end">Amount</th><th>Status</th></tr></thead>
         <tbody>

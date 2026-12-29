@@ -180,6 +180,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             SessionModel::setFlash('error', $r['error']);
         }
+    } elseif ($action === 'send_fee_reminder') {
+        $recipient = in_array($_POST['recipient'] ?? '', ['student', 'guardian', 'custom'], true) ? $_POST['recipient'] : 'student';
+        $customPhone = trim((string) ($_POST['custom_phone'] ?? ''));
+        $amountRaw = trim((string) ($_POST['reminder_amount'] ?? ''));
+        $amount = $amountRaw === '' ? null : (float) str_replace(',', '', $amountRaw);
+        $r = (new StudentController())->sendFeeReminder($id, $recipient, $customPhone, $amount);
+        SessionModel::setFlash($r['ok'] ? 'success' : 'error', $r['ok'] ? 'Payment reminder sent.' : ($r['error'] ?? $r['message'] ?? 'Could not send the reminder.'));
     } elseif ($action === 'edit_reg_no') {
         $newRegNo = trim($_POST['new_reg_no'] ?? '');
         $regId = (int)($_POST['edit_reg_id'] ?? 0);
@@ -261,6 +268,35 @@ ob_start();
     <div class="col-4"><div class="card h-100 <?php echo $bal > 0 ? 'border-danger' : ''; ?>"><div class="card-body"><div class="text-muted small">Balance</div><div class="fs-4 fw-bold <?php echo $bal > 0 ? 'text-danger' : 'text-success'; ?>"><?php echo $k($bal); ?></div></div></div></div>
     <div class="col-4"><div class="card h-100"><div class="card-body"><div class="text-muted small">Registered</div><div class="fs-6 fw-bold"><?php echo !empty($reg['created_at']) ? date('d M Y', strtotime($reg['created_at'])) : '—'; ?></div></div></div></div>
 </div>
+
+<div class="card mb-3"><div class="card-header fw-semibold">Send payment reminder</div>
+    <div class="card-body">
+        <form method="POST" class="row g-2 align-items-end">
+            <?php echo csrf_field(); ?><input type="hidden" name="action" value="send_fee_reminder">
+            <div class="col-sm-3">
+                <label class="form-label small mb-1">Send to</label>
+                <select name="recipient" id="reminderRecipient" class="form-select form-select-sm">
+                    <option value="student">Student (<?php echo htmlspecialchars((string) $reg['phone']); ?>)</option>
+                    <option value="guardian" <?php echo $parent['parent_phone'] ? '' : 'disabled'; ?>>Parent/guardian<?php echo $parent['parent_phone'] ? ' (' . htmlspecialchars($parent['parent_phone']) . ')' : ' (no phone on file)'; ?></option>
+                    <option value="custom">Another number</option>
+                </select>
+            </div>
+            <div class="col-sm-3" id="reminderCustomPhoneWrap" style="display:none">
+                <label class="form-label small mb-1">Phone number</label>
+                <input type="text" name="custom_phone" class="form-control form-control-sm" placeholder="07xxxxxxxx">
+            </div>
+            <div class="col-sm-3">
+                <label class="form-label small mb-1">Amount (KES, optional)</label>
+                <input type="text" name="reminder_amount" class="form-control form-control-sm" placeholder="<?php echo $bal > 0 ? number_format($bal) : 'e.g. 5000'; ?>">
+            </div>
+            <div class="col-sm-3"><button class="btn btn-sm btn-primary w-100"><i class="fas fa-paper-plane me-1"></i>Send reminder</button></div>
+        </form>
+        <p class="small text-muted mt-2 mb-0">Sends the Paybill and account number by SMS. Leave the amount blank to send just the payment details with no amount mentioned.</p>
+    </div>
+</div>
+<script>document.getElementById('reminderRecipient').addEventListener('change', function () {
+    document.getElementById('reminderCustomPhoneWrap').style.display = this.value === 'custom' ? '' : 'none';
+});</script>
 
 <div class="row g-3">
     <div class="col-lg-7">

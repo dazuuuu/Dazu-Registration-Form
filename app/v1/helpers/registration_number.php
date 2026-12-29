@@ -49,6 +49,14 @@ if (!function_exists('registration_number_diploma_account_next')) {
     }
 }
 
+if (!function_exists('registration_number_diploma_account')) {
+    /** The bare lifetime account number out of a diploma registration number (e.g. "208" from "DDH/208/26"), or null if it isn't one. */
+    function registration_number_diploma_account(string $regNo): ?string
+    {
+        return preg_match('/^DD[A-Z]+\/(\d+)\/\d{2}$/', $regNo, $m) ? $m[1] : null;
+    }
+}
+
 if (!function_exists('registration_number_next')) {
     /**
      * Next institute registration number. The prefix follows the course. Certificate/short-skills: a shared

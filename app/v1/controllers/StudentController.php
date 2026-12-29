@@ -54,6 +54,38 @@ class StudentController {
     }
 
     /**
+     * Admin-triggered: send a one-off "please pay" SMS (Paybill + account number, optionally an amount)
+     * to the student's own phone, their parent/guardian's phone, or a number the admin typed in by hand.
+     * @return array{ok:bool, error?:string, message?:string}
+     */
+    public function sendFeeReminder(int $registrationId, string $recipient, string $customPhone, ?float $amount): array {
+        $reg = $this->studentModel->getById($registrationId);
+        if (!$reg || $reg['status'] !== 'approved') {
+            return ['ok' => false, 'error' => 'Student registration not found or not approved.'];
+        }
+        if ($recipient === 'guardian') {
+            require_once __DIR__ . '/../helpers/guardian_contact.php';
+            $phone = guardian_contact_get($this->db, $registrationId)['parent_phone'] ?? '';
+            if ($phone === '') {
+                return ['ok' => false, 'error' => 'No parent/guardian phone number is on file for this student.'];
+            }
+        } elseif ($recipient === 'custom') {
+            $phone = trim($customPhone);
+            if ($phone === '') {
+                return ['ok' => false, 'error' => 'Enter the phone number to send the reminder to.'];
+            }
+        } else {
+            $phone = (string) ($reg['phone'] ?? '');
+            if ($phone === '') {
+                return ['ok' => false, 'error' => 'No phone number is on file for this student.'];
+            }
+        }
+
+        $result = (new \StudentNotifier($this->db, null, true))->sendFeeReminder($reg, $phone, $amount);
+        return ['ok' => !empty($result['ok']), 'message' => $result['message'] ?? ''];
+    }
+
+    /**
      * Student submits M-Pesa payment for verification.
      */
     public function submitPayment(int $registrationId, int $userId, string $mpesaCode, string $payerReference): array {

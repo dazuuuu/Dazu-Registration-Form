@@ -81,18 +81,21 @@ $visibleCount = $activeCategoryId === 0
 
 ob_start();
 ?>
-<div class="bg-white min-h-screen py-16">
-  <div class="max-w-[1280px] mx-auto px-4 md:px-8 lg:px-12 space-y-10">
-    <div class="max-w-2xl">
+<div class="bg-white min-h-screen py-6 md:py-16">
+  <div class="max-w-[1280px] mx-auto px-4 md:px-8 lg:px-12 space-y-6 md:space-y-10">
+    <div class="hidden md:block max-w-2xl">
       <span class="text-[#15A24A] text-xs uppercase tracking-widest font-extrabold px-3 py-1 bg-green-50 border border-green-100 rounded-full">Practical Certifications</span>
       <h1 class="text-4xl md:text-5xl font-extrabold tracking-tight text-slate-900 mt-4">Our Technology Courses</h1>
       <p class="text-slate-600 font-medium leading-relaxed mt-3">Every track we run is listed below. Search or filter by category, then open a course to view details and apply online.</p>
     </div>
+    <h1 class="md:hidden text-2xl font-extrabold tracking-tight text-slate-900">Our Technology Courses</h1>
 
+    <div class="hidden md:block">
     <?php
       $courseMatchCourses = $courses;
       include __DIR__ . '/../components/public/dazu_course_match_section.php';
     ?>
+    </div>
 
     <?php if (!empty($courseCategories)): ?>
       <?php
@@ -121,7 +124,9 @@ ob_start();
         ?>
           <div class="dazu-course-list-item h-full <?php echo $hidden; ?>"
                data-category-id="<?php echo $catId; ?>"
-               data-search="<?php echo htmlspecialchars($course['_search_blob'] ?? '', ENT_QUOTES); ?>">
+               data-search="<?php echo htmlspecialchars($course['_search_blob'] ?? '', ENT_QUOTES); ?>"
+               data-course-title="<?php echo htmlspecialchars($course['title'] ?? '', ENT_QUOTES); ?>"
+               data-course-url="<?php echo htmlspecialchars(dazu_course_apply_url($course), ENT_QUOTES); ?>">
             <?php include __DIR__ . '/../components/public/dazu_course_card.php'; ?>
           </div>
         <?php endforeach; unset($course); ?>
