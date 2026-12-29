@@ -23,6 +23,10 @@ $sa_more = [
         ['Pending approvals', 'superadmin/registrations/index.php?status=pending', 'fa-user-clock'],
         ['Announcements', 'superadmin/announcements/index.php', 'fa-bullhorn'],
         ['All students', 'superadmin/students/index.php', 'fa-user-graduate'],
+        ['Student finance (Paid/Debt)', 'superadmin/students/finance.php', 'fa-scale-balanced'],
+        ['Diploma students', 'superadmin/students/index.php?category=diploma', 'fa-graduation-cap'],
+        ['Certificate students', 'superadmin/students/index.php?category=certificate', 'fa-certificate'],
+        ['Short skills students', 'superadmin/students/index.php?category=short_course', 'fa-bolt'],
         ['All tutors', 'superadmin/tutors/index.php', 'fa-chalkboard-user'],
         ['Enrol a student', 'superadmin/students/enroll.php', 'fa-user-plus'],
         ['Add a tutor', 'superadmin/tutors/create.php', 'fa-chalkboard-user'],
@@ -42,6 +46,7 @@ $sa_more = [
         ['Staff Calendar', 'superadmin/staffcalendar/index.php', 'fa-calendar-check'],
     ],
     'Money' => [
+        ['Student finance (Paid/Debt)', 'superadmin/students/finance.php', 'fa-scale-balanced'],
         ['Payments', 'superadmin/payments/index.php', 'fa-money-bill-wave'],
         ['Salaries', 'superadmin/payroll/index.php', 'fa-wallet'],
         ['Accounting', 'superadmin/accounting/index.php', 'fa-scale-balanced'],
@@ -58,6 +63,7 @@ $sa_more = [
     ],
     'System' => [
         ['My profile', 'superadmin/profile/index.php', 'fa-user-circle'],
+        ['My ID Card', 'superadmin/profile/id.php', 'fa-id-card'],
         ['Settings (PIN)', 'superadmin/settings.php', 'fa-gear'],
         ['Backup & migrate', 'superadmin/backup.php', 'fa-box-archive'],
         ['Pull from live', 'superadmin/migrate.php', 'fa-cloud-arrow-down'],
@@ -93,6 +99,7 @@ $sa_side = [
         ['Staff Calendar', 'superadmin/staffcalendar/index.php', '/superadmin/staffcalendar/', 'fa-calendar-check'],
     ],
     'Money' => [
+        ['Student finance', 'superadmin/students/finance.php', '/students/finance.php', 'fa-scale-balanced'],
         ['Payments', 'superadmin/payments/index.php', '/superadmin/payments/', 'fa-money-bill-wave'],
         ['Salaries', 'superadmin/payroll/index.php', '/superadmin/payroll/', 'fa-wallet'],
         ['Accounting', 'superadmin/accounting/index.php', '/superadmin/accounting/', 'fa-scale-balanced'],
@@ -106,6 +113,7 @@ $sa_side = [
     ],
     'Help & system' => [
         ['My profile', 'superadmin/profile/index.php', '/superadmin/profile/', 'fa-user-circle'],
+        ['My ID Card', 'superadmin/profile/id.php', '/superadmin/profile/id.php', 'fa-id-card'],
         ['Settings', 'superadmin/settings.php', '/superadmin/settings.php', 'fa-gear'],
         ['Backup & migrate', 'superadmin/backup.php', '/superadmin/backup.php', 'fa-box-archive'],
         ['Pull from live', 'superadmin/migrate.php', '/superadmin/migrate.php', 'fa-cloud-arrow-down'],

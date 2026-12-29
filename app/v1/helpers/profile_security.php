@@ -53,7 +53,7 @@ if (!function_exists('psec_handle_post')) {
                 $name = trim(($profile['first_name'] ?? '') . ' ' . ($profile['last_name'] ?? ''));
                 if ($name === '') $name = (string) ($user['username'] ?? $email);
                 $otpData = $reset->createOtp($uid, $email, (string) ($_SERVER['REMOTE_ADDR'] ?? ''));
-                $mail = (new AuthNotifier())->sendPasswordResetOtp($email, $name, $otpData['otp'], ucfirst((string) ($user['role_name'] ?? 'user')), $reset->getOtpTtlMinutes());
+                $mail = (new AuthNotifier())->sendPasswordResetOtp($email, $name, $otpData['otp'], ucfirst((string) ($user['role_name'] ?? 'user')), $reset->getOtpTtlMinutes(), (string) ($profile['phone'] ?? ''));
                 SessionModel::setFlash(empty($mail['ok']) ? 'error' : 'success',
                     empty($mail['ok']) ? ($mail['message'] ?? 'Could not send the code.') : 'A verification code was sent to ' . $email . '.');
             }

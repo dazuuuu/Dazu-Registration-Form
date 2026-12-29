@@ -115,7 +115,7 @@ class ReceiptGenerator {
         if (!class_exists('Models\\PaymentModel')) require_once __DIR__ . '/../models/PaymentModel.php';
         $p = (new \Models\PaymentModel($pdo))->getById($paymentId);
         if (!$p || $p['status'] !== 'approved' || empty($p['receipt_no'])) return false;
-        $st = $pdo->prepare("SELECT COALESCE(SUM(amount),0) FROM payments WHERE registration_id = ? AND status = 'approved' AND id <= ?");
+        $st = $pdo->prepare("SELECT COALESCE(SUM(amount),0) FROM payments WHERE registration_id = ? AND status = 'approved' AND category != 'registration_fee' AND id <= ?");
         $st->execute([$p['registration_id'], $paymentId]);
         $html = self::generate($p, $p, (float) $st->fetchColumn());
         return $pdo->prepare('UPDATE payments SET receipt_html = ? WHERE id = ?')->execute([$html, $paymentId]);
@@ -131,8 +131,8 @@ class ReceiptGenerator {
     }
 
     private static function totalOwed(array $reg): float {
-        $regFee = !empty($reg['registration_fee_waived']) ? 0 : (float) ($reg['registration_fee'] ?? 0);
-        return $regFee + (float) ($reg['course_fee'] ?? 0);
+        // Registration fee is a separate one-time charge, never counted toward the course-fee balance shown here.
+        return (float) ($reg['course_fee'] ?? 0);
     }
 
     private static function planLabel(string $plan): string {

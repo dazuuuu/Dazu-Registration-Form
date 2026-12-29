@@ -11,7 +11,7 @@ require_once __DIR__ . '/../../../app/v1/helpers/testimonials.php';
 $testimonialController = new TestimonialController($pdo);
 $page_title = 'Add Student Story';
 $breadcrumbs = [
-    ['label' => 'Testimonials', 'url' => 'index.php'],
+    ['label' => 'Video Testimonials', 'url' => 'videos.php'],
     ['label' => 'Add Student Story', 'active' => true],
 ];
 
@@ -70,7 +70,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             (int) ($_POST['sort_order'] ?? 0),
         ]);
         $_SESSION['flash']['success'] = 'Student story saved.';
-        header('Location: index.php');
+        header('Location: videos.php');
         exit;
     }
 }
@@ -84,7 +84,7 @@ ob_start();
 <div class="card">
   <div class="card-header d-flex justify-content-between align-items-center">
     <h5 class="mb-0"><i class="fas fa-video me-2"></i>Add student story</h5>
-    <a href="index.php" class="btn btn-sm btn-outline-secondary">Back</a>
+    <a href="videos.php" class="btn btn-sm btn-outline-secondary">Back</a>
   </div>
   <div class="card-body">
     <p class="text-muted small">Stories appear in <strong>Hear From Our Students</strong> on the homepage, lowest sort order first.</p>
@@ -127,7 +127,7 @@ ob_start();
         </div>
         <div class="col-12">
           <label class="form-label">Short description</label>
-          <textarea class="form-control" name="testimonial_text" rows="3" maxlength="400" placeholder="Shown over the video on the middle card"><?php echo $e('testimonial_text'); ?></textarea>
+          <textarea class="form-control" name="testimonial_text" rows="3" maxlength="400" placeholder="Optional details about the student’s experience"><?php echo $e('testimonial_text'); ?></textarea>
         </div>
         <div class="col-md-3">
           <label class="form-label">Sort order</label>

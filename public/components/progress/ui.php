@@ -156,7 +156,8 @@ CSS;
             . '<div class="sp-last mt-1">' . sp_e(sp_should_text($c)) . '</div></div>'
             . '<div class="sp-tiles"><div><small>Assignments</small><b>' . (int) $c['handed'] . '/' . (int) $c['total'] . '</b></div>'
             . '<div><small>Average</small>' . ($c['average'] === null ? '<b class="sm">no mark yet</b>' : '<b>' . sp_e(sp_pct($c['average'])) . '</b>') . '</div>'
-            . '<div><small>Project avg</small>' . ($c['project_average'] === null ? '<b class="sm">no mark yet</b>' : '<b>' . sp_e(sp_pct($c['project_average'])) . '</b>') . '</div></div>'
+            . '<div><small>Project avg</small>' . ($c['project_average'] === null ? '<b class="sm">no mark yet</b>' : '<b>' . sp_e(sp_pct($c['project_average'])) . '</b>') . '</div>'
+            . (!empty($c['self_study']) ? '<div><small>Self-study</small><b>' . (int) $c['self_study']['percent'] . '%</b></div>' : '') . '</div>'
             . $foot
             . '<input class="tk" type="checkbox" name="ids[]" value="' . (int) $c['user_id'] . '" form="spSel" aria-label="Select ' . sp_e($c['full_name']) . '" title="Select for download">'
             . '</div>';

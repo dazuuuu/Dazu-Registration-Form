@@ -5,12 +5,15 @@ require_once __DIR__ . '/StudentEmailTemplate.php';
 require_once __DIR__ . '/RegistrationFormGenerator.php';
 require_once __DIR__ . '/AdmissionLetterGenerator.php';
 require_once __DIR__ . '/../helpers/course_fee_structure.php';
+require_once __DIR__ . '/../helpers/mail_settings.php';
+require_once __DIR__ . '/SmsService.php';
 
 if (!class_exists('StudentNotifier')) {
 class StudentNotifier {
     private $pdo;
     private $mailer;
     private $mailCfg;
+    private $mailCfgByProfile = [];
     private $enabled;
     private $companyName;
     private $loginUrl;
@@ -87,6 +90,53 @@ class StudentNotifier {
         return $this->mailer;
     }
 
+    /** Best-effort SMS: never throws, never blocks the caller — the email/receipt/portal flow always wins. */
+    private function sms(array $reg, string $message): array {
+        try {
+            $phone = (string) ($reg['phone'] ?? $reg['secondary_phone'] ?? '');
+            if ($phone === '') {
+                return ['ok' => false, 'message' => 'No phone number on file.'];
+            }
+            return (new SmsService())->send($phone, $message);
+        } catch (Throwable $e) {
+            error_log('[StudentNotifier] SMS error: ' . $e->getMessage());
+            return ['ok' => false, 'message' => $e->getMessage()];
+        }
+    }
+
+    /** The parent/guardian's phone number, recorded separately in sms_students against the registration. */
+    private function guardianPhone(int $registrationId): string {
+        try {
+            $stmt = $this->pdo->prepare('SELECT parent_phone FROM sms_students WHERE registration_id = :rid LIMIT 1');
+            $stmt->execute([':rid' => $registrationId]);
+            return trim((string) ($stmt->fetchColumn() ?: ''));
+        } catch (Throwable $e) {
+            return '';
+        }
+    }
+
+    /** Best-effort SMS to an explicit phone number — used for messages that must reach the parent/guardian, not the student. */
+    private function smsTo(string $phone, string $message): array {
+        try {
+            if ($phone === '') {
+                return ['ok' => false, 'message' => 'No parent/guardian phone number on file.'];
+            }
+            return (new SmsService())->send($phone, $message);
+        } catch (Throwable $e) {
+            error_log('[StudentNotifier] SMS error: ' . $e->getMessage());
+            return ['ok' => false, 'message' => $e->getMessage()];
+        }
+    }
+
+    /** The SMTP config for a named mailbox profile (e.g. 'admissions', 'finance'), falling back
+     *  to the general mailbox's config until that profile is actually configured. */
+    private function cfgFor(string $profile): array {
+        if ($profile === 'default') {
+            return $this->mailCfg;
+        }
+        return $this->mailCfgByProfile[$profile] ??= mail_cfg_for($profile);
+    }
+
     private function send(
         string $email,
         string $name,
@@ -95,7 +145,8 @@ class StudentNotifier {
         ?string $attachmentPath = null,
         ?string $attachmentName = null,
         array $attachments = [],
-        bool $embedLogo = true
+        bool $embedLogo = true,
+        string $profile = 'default'
     ): array {
         if (!$this->enabled) {
             error_log('[StudentNotifier] mail skipped — SMTP not enabled for ' . $event);
@@ -107,9 +158,9 @@ class StudentNotifier {
             return ['ok' => false, 'message' => 'Invalid recipient email address'];
         }
         [$subject, $html] = StudentEmailTemplate::render($event, $data);
-        $sendCfg = $this->mailCfg;
+        $sendCfg = $this->cfgFor($profile);
         $sendCfg['enabled'] = true;
-        $mailer = $this->mailer ?? new Mailer($sendCfg);
+        $mailer = $profile === 'default' ? ($this->mailer ?? new Mailer($sendCfg)) : new Mailer($sendCfg);
         if ($attachmentPath && is_file($attachmentPath)) {
             $attachments[] = ['path' => $attachmentPath, 'name' => $attachmentName ?: basename($attachmentPath)];
         }
@@ -188,7 +239,8 @@ class StudentNotifier {
                 null,
                 null,
                 $attachments,
-                false
+                false,
+                'admissions'
             );
         } finally {
             foreach ($temps as $tmp) {
@@ -307,7 +359,8 @@ class StudentNotifier {
                 $tmp,
                 AdmissionLetterGenerator::fileName($data),
                 [],
-                false
+                false,
+                'admissions'
             );
         } finally {
             if ($tmp && is_file($tmp)) {
@@ -390,7 +443,8 @@ class StudentNotifier {
                 null,
                 null,
                 $attachments,
-                false
+                false,
+                'admissions'
             );
         } finally {
             foreach ($temps as $tmp) {
@@ -412,6 +466,9 @@ class StudentNotifier {
             $data['course_title'] = $course['title'];
         }
 
+        $this->sms($reg, 'Congratulations ' . ($reg['full_name'] ?? 'there') . '! You have been admitted to ' . ($course['title'] ?? 'your course') . ' at '
+            . $this->companyName . '. Registration No: ' . $data['registration_no'] . '. Login: ' . $data['username'] . ' / ' . $tempPassword . '. ' . $this->loginUrl);
+
         $tmp = AdmissionLetterGenerator::writeTempPdf($data, $course ?? []);
         try {
             $attachments = [];
@@ -429,7 +486,8 @@ class StudentNotifier {
                 null,
                 null,
                 $attachments,
-                false
+                false,
+                'admissions'
             );
         } finally {
             if ($tmp && is_file($tmp)) {
@@ -441,7 +499,7 @@ class StudentNotifier {
     public function sendRegistrationRejected(array $reg, string $reason): array {
         $data = $this->baseData($reg);
         $data['rejection_reason'] = $reason;
-        return $this->send($reg['email'], $reg['full_name'], 'registration_rejected', $data, null, null, [], false);
+        return $this->send($reg['email'], $reg['full_name'], 'registration_rejected', $data, null, null, [], false, 'admissions');
     }
 
     public function sendCredentials(array $reg, string $tempPassword, array $course = []): array {
@@ -455,6 +513,9 @@ class StudentNotifier {
             $data['course_title'] = $course['title'];
         }
 
+        $smsResult = $this->sms($reg, 'Welcome to ' . $this->companyName . '! Your Registration No: ' . $data['registration_no'] . '. Login: ' . $data['username']
+            . ' / ' . $tempPassword . '. ' . $this->loginUrl);
+
         $tmp = AdmissionLetterGenerator::writeTempPdf($data, $course ?? []);
         try {
             $attachments = [];
@@ -464,7 +525,7 @@ class StudentNotifier {
                     'name' => AdmissionLetterGenerator::fileName($data),
                 ];
             }
-            return $this->send(
+            $result = $this->send(
                 (string) $reg['email'],
                 (string) ($reg['full_name'] ?? $reg['name'] ?? 'Student'),
                 'credentials_sent',
@@ -472,8 +533,14 @@ class StudentNotifier {
                 null,
                 null,
                 $attachments,
-                false
+                false,
+                'admissions'
             );
+            // Email and SMS are independent — the caller gets both outcomes, so a failed/unconfigured
+            // SMTP mailbox no longer has to be reported as an outright failure when SMS got through.
+            $result['sms_ok'] = !empty($smsResult['ok']);
+            $result['sms_message'] = $smsResult['message'] ?? '';
+            return $result;
         } finally {
             if ($tmp && is_file($tmp)) {
                 @unlink($tmp);
@@ -483,20 +550,32 @@ class StudentNotifier {
 
     public function sendPaymentSubmitted(array $reg, array $payment): array {
         $data = $this->baseData(array_merge($reg, $payment));
-        return $this->send($reg['email'], $reg['full_name'], 'payment_submitted', $data);
+        return $this->send($reg['email'], $reg['full_name'], 'payment_submitted', $data, null, null, [], true, 'finance');
     }
 
     public function sendPaymentApproved(array $reg, array $payment, string $receiptHtml): array {
         $data = $this->baseData($reg);
         $data['receipt_html'] = $receiptHtml;
         $data = array_merge($data, $payment);
-        return $this->send($reg['email'], $reg['full_name'], 'payment_approved', $data);
+
+        // Payment receipts go to the parent/guardian, not the student — recorded separately in sms_students.
+        $registrationId = (int) ($reg['registration_id'] ?? $reg['id'] ?? 0);
+        $guardianPhone = $registrationId ? $this->guardianPhone($registrationId) : '';
+        $guardianMissing = $guardianPhone === '';
+        if (!$guardianMissing) {
+            $this->smsTo($guardianPhone, 'Payment received for ' . ($reg['full_name'] ?? 'your child') . '. Amount: KES ' . number_format((float) ($payment['amount'] ?? 0))
+                . '. Receipt No: ' . ($payment['receipt_no'] ?? '-') . '. Registration No: ' . ($reg['registration_no'] ?? '-') . '. Thank you — ' . $this->companyName . '.');
+        }
+
+        $result = $this->send($reg['email'], $reg['full_name'], 'payment_approved', $data, null, null, [], true, 'finance');
+        $result['guardian_phone_missing'] = $guardianMissing;
+        return $result;
     }
 
     public function sendPaymentRejected(array $reg, array $payment, string $reason): array {
         $data = $this->baseData(array_merge($reg, $payment));
         $data['rejection_reason'] = $reason;
-        return $this->send($reg['email'], $reg['full_name'], 'payment_rejected', $data);
+        return $this->send($reg['email'], $reg['full_name'], 'payment_rejected', $data, null, null, [], true, 'finance');
     }
 
     public function sendPortalLocked(array $reg, float $amountDue): array {
@@ -521,6 +600,49 @@ class StudentNotifier {
         $data['pdf_attached'] = true;
         $fileName = 'Certificate_' . preg_replace('/[^A-Za-z0-9_\-]/', '_', (string) $cert['certificate_no']) . '.pdf';
         return $this->send($toEmail ?: $reg['email'], $reg['full_name'], 'certificate_issued', $data, $pdfPath, $fileName);
+    }
+
+    /** Resends one or more academic documents (brochure, admission letter, recommendation letter,
+     *  certificate, transcript) in a single email, from the admin-documents mailbox.
+     *  @param array $attachments list of ['path' => string, 'name' => string] */
+    public function sendDocumentsBundle(array $reg, array $attachments, ?string $toEmail = null): array {
+        $data = $this->baseData($reg);
+        $data['document_labels'] = array_column($attachments, 'name');
+        return $this->send(
+            $toEmail ?: $reg['email'],
+            (string) ($reg['full_name'] ?? $reg['name'] ?? 'Student'),
+            'documents_resent',
+            $data,
+            null,
+            null,
+            $attachments,
+            false,
+            'admin_docs'
+        );
+    }
+
+    /**
+     * Turns a sendCredentials() result into one flash message + type, covering every combination of
+     * email/SMS success so admin pages don't each repeat this logic (and don't call an SMTP failure an
+     * outright failure when the SMS gateway — already configured — got the credentials through instead).
+     * @return array{0:string,1:string} [flash type, message]
+     */
+    public static function credentialsFlash(array $mail, array $reg, string $tempPassword): array {
+        $emailOk = !empty($mail['ok']);
+        $smsOk = !empty($mail['sms_ok']);
+        $email = htmlspecialchars((string) ($reg['email'] ?? ''));
+        if ($emailOk && $smsOk) {
+            return ['success', 'New sign-in details emailed to ' . $email . ' and sent by SMS.'];
+        }
+        if ($emailOk) {
+            return ['success', 'New sign-in details emailed to ' . $email . '.'];
+        }
+        if ($smsOk) {
+            return ['success', 'The email did not send, but the sign-in details were sent by SMS.'];
+        }
+        return ['warning', 'Password reset, but neither the email nor the SMS could be sent ('
+            . htmlspecialchars((string) ($mail['message'] ?? 'unknown error')) . '). Give the student these details yourself. Temporary password: <strong>'
+            . htmlspecialchars($tempPassword) . '</strong>'];
     }
 }
 }

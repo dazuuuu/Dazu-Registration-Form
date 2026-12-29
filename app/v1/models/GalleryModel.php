@@ -17,7 +17,7 @@ class GalleryModel {
 
     /**
      * Flexible query used by both the public site and the API.
-     * Supported keys: status, category, media_type, featured, limit, offset.
+     * Supported keys: status, category, media_type, featured, limit, offset, curated.
      * Any key left out / null is simply not filtered on.
      */
     public function getItems(array $f = []) {
@@ -50,7 +50,10 @@ class GalleryModel {
             $sql .= " WHERE " . implode(' AND ', $where);
         }
 
-        $sql .= " ORDER BY g.sort_order ASC, g.created_at DESC";
+        // Bulk uploads can share a timestamp. Break ties before applying pagination.
+        $sql .= !empty($f['curated'])
+            ? " ORDER BY g.sort_order ASC, g.created_at DESC, g.id DESC"
+            : " ORDER BY g.created_at DESC, g.id DESC";
 
         $limit  = isset($f['limit'])  ? (int) $f['limit']  : null;
         $offset = isset($f['offset']) ? (int) $f['offset'] : 0;

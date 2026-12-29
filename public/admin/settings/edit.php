@@ -26,7 +26,7 @@ $DIRS = [
 ];
 
 $section = $_GET['section'] ?? 'logo';
-if (!in_array($section, ['logo', 'hero', 'headers', 'contact', 'footer', 'schedule', 'receipt', 'popular_courses'], true)) {
+if (!in_array($section, ['logo', 'hero', 'headers', 'contact', 'footer', 'schedule', 'receipt', 'popular_courses', 'fees'], true)) {
     $section = 'logo';
 }
 
@@ -261,6 +261,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect_back('receipt', 'success', 'Receipt design saved. New receipts use it.');
     }
 
+    // ---- REGISTRATION FEE -------------------------------------------
+    if ($action === 'save_fees') {
+        $settings->set('registration_fee_amount', (string) max(0, (int) ($_POST['registration_fee_amount'] ?? 1500)));
+        redirect_back('fees', 'success', 'Registration fee saved.');
+    }
+
     // ---- POPULAR COURSES TOGGLE ------------------------------------
     if ($action === 'toggle_popular') {
         $courseModel = new \Models\CourseModel($pdo);
@@ -288,7 +294,8 @@ $logoUrl     = settings_asset_url($settings->get('logo_path'));
 $heroSlides  = $settings->getHeroSlides(false);
 $pageHeaders = $settings->getAllPageHeaders();
 
-$titles = ['logo' => 'Branding', 'hero' => 'Homepage Hero', 'headers' => 'Page Banners', 'contact' => 'Contact & Map', 'footer' => 'Footer & Social', 'schedule' => 'Class Schedule', 'receipt' => 'Receipts', 'popular_courses' => 'Popular Courses'];
+$titles = ['logo' => 'Branding', 'hero' => 'Homepage Hero', 'headers' => 'Page Banners', 'contact' => 'Contact & Map', 'footer' => 'Footer & Social', 'schedule' => 'Class Schedule', 'receipt' => 'Receipts', 'popular_courses' => 'Popular Courses', 'fees' => 'Registration Fee'];
+$registrationFeeAmount = $settings->get('registration_fee_amount', '1500');
 
 // Popular courses data
 $courseModel = new \Models\CourseModel($pdo);
@@ -398,6 +405,7 @@ ob_start();
     <a class="tab <?php echo $section === 'schedule' ? 'active' : ''; ?>" href="edit.php?section=schedule"><i class="fa-solid fa-calendar-days"></i> Class schedule</a>
     <a class="tab <?php echo $section === 'receipt' ? 'active' : ''; ?>" href="edit.php?section=receipt"><i class="fa-solid fa-receipt"></i> Receipts</a>
     <a class="tab <?php echo $section === 'popular_courses' ? 'active' : ''; ?>" href="edit.php?section=popular_courses"><i class="fa-solid fa-star"></i> Popular Courses</a>
+    <a class="tab <?php echo $section === 'fees' ? 'active' : ''; ?>" href="edit.php?section=fees"><i class="fa-solid fa-coins"></i> Registration Fee</a>
   </div>
 
   <?php if ($flash): ?>
@@ -892,6 +900,22 @@ ob_start();
       </div>
       <div class="divider"></div>
       <button class="btn btn-primary" type="submit"><i class="fa-solid fa-floppy-disk"></i> Save receipt settings</button>
+    </form>
+  <?php endif; ?>
+
+  <?php /* ========================= REGISTRATION FEE ========================= */ ?>
+  <?php if ($section === 'fees'): ?>
+    <form class="panel" method="POST">
+      <?php echo csrf_field(); ?>
+      <input type="hidden" name="action" value="save_fees">
+      <h2>Registration fee</h2>
+      <p class="hint">A one-time fee charged when a student registers. Online students stay exempt (KSh 0) — this amount applies to physical-class students only. It is separate from course fees and is never counted toward a student's course balance, ID card/certificate eligibility, or any fees-owed total.</p>
+      <div class="field" style="max-width:220px;">
+        <label>Physical students pay (KSh)</label>
+        <input type="number" name="registration_fee_amount" min="0" step="1" value="<?php echo (int) $registrationFeeAmount; ?>">
+      </div>
+      <div class="divider"></div>
+      <button class="btn btn-primary" type="submit"><i class="fa-solid fa-floppy-disk"></i> Save registration fee</button>
     </form>
   <?php endif; ?>
 

@@ -29,7 +29,10 @@ try {
     switch ((string) ($in['action'] ?? '')) {
         case 'save_students':
             $ids = is_array($in['ids'] ?? null) ? $in['ids'] : [];
+            $subjects = is_array($in['subjects'] ?? null) ? $in['subjects'] : [];
+            if ($subjects) ssa_set_subjects($db, $viewer, $cid, $subjects);  // before publish, so the checklist sees it
             $r = !empty($in['publish']) ? ssa_save_and_publish($db, $viewer, $cid, $ids) : ssa_save_students($db, $viewer, $cid, $ids);
+            if ($subjects) ssa_set_subjects($db, $viewer, $cid, $subjects);  // again after, in case a student was newly added this same call
             $reply(200, $r);
         case 'set_editor':
             $reply(200, ssa_set_editor($db, $viewer, $cid, (int) ($in['tutor'] ?? 0), (string) ($in['access'] ?? '')));

@@ -23,18 +23,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $accInstalled) {
         acc_back('expenses.php', ['deleted' => 'Expense deleted.', 'stopped' => 'Stopped from today. Earlier ones still count.'][$res] ?? null,
             ['locked' => 'Branch purchases come from a receipt and cannot be removed here.', 'missing' => 'Expense not found.'][$res] ?? null);
     }
+    if (($_POST['action'] ?? '') === 'decide_self_recorded') {
+        $r = $ex->decideSelfRecordedExpense((int) ($_POST['id'] ?? 0), ($_POST['decision'] ?? '') === 'approve', (string) ($_POST['note'] ?? ''), $me);
+        $r['ok'] ? acc_back('expenses.php#pending', ($_POST['decision'] === 'approve' ? 'Expense approved — now counted in the totals.' : 'Expense declined.'))
+            : acc_back('expenses.php#pending', null, $r['error']);
+    }
     acc_back('expenses.php', null);
 }
 
 [$from, $to, $label] = acc_range();
 $list = $accInstalled ? $ex->expenses() : [];
 $lines = $accInstalled ? $ex->expenseLines($from, $to) : [];
+$pendingRows = $accInstalled ? $ex->pendingSelfRecordedExpenses() : [];
 $page_title = 'Accounting · Expense tracker';
 $sa_subtitle = 'Every cost of running the institute: one time or repeating.';
 ob_start();
-echo acc_tabs('expenses.php', acc_pending($pdo));
+echo acc_tabs('expenses.php', acc_pending($pdo), acc_pending_expenses($pdo));
 ?>
 <?php if (!$accInstalled): ?><div class="alert alert-warning">Run System Updates first (migration 084).</div><?php else: ?>
+<?php if ($pendingRows): ?>
+<div class="alert alert-warning d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span><i class="fas fa-circle-info me-1"></i><?php echo count($pendingRows); ?> expense(s) below are waiting for your approval — they show in the list now, but only count toward the totals/statement once approved.</span>
+</div>
+<?php endif; ?>
 <div class="row g-3">
 <div class="col-lg-4">
     <div class="card"><div class="card-header fw-semibold">Add a repeating expense <span class="small text-muted fw-normal">(rent, subscriptions...)</span></div><div class="card-body">
@@ -81,16 +92,28 @@ echo acc_tabs('expenses.php', acc_pending($pdo));
         <?php if (!$list): ?><tr><td colspan="5" class="text-muted small p-3">Nothing recorded yet.</td></tr><?php endif; ?>
         <?php foreach ($list as $x): $stopped = $x['repeat_every'] !== 'once' && $x['end_date'] && $x['end_date'] < ExpenseModel::today(); ?>
             <tr class="<?php echo $stopped ? 'text-muted' : ''; ?>">
-                <td><div class="fw-semibold"><?php echo $e($x['title']); ?></div><div class="small text-muted"><?php echo $e($ex->categoryName($x['category'])); ?>
-                    <?php echo $x['request_id'] ? ' · branch purchase #' . (int) $x['request_id'] : ''; ?><?php echo $x['note'] ? ' · ' . $e($x['note']) : ''; ?></div></td>
+                <td><div class="fw-semibold"><?php echo $e($x['title']); ?>
+                    <?php if (($x['status'] ?? 'approved') === 'pending'): ?> <span class="badge bg-warning text-dark">Waiting for approval</span>
+                    <?php elseif (($x['status'] ?? 'approved') === 'declined'): ?> <span class="badge bg-secondary">Declined</span><?php endif; ?></div>
+                    <div class="small text-muted"><?php echo $e($ex->categoryName($x['category'])); ?>
+                    <?php echo $x['request_id'] ? ' · branch purchase #' . (int) $x['request_id'] : ''; ?><?php echo $x['recorded_by_name'] && !$x['request_id'] ? ' · by ' . $e($x['recorded_by_name']) : ''; ?><?php echo $x['note'] ? ' · ' . $e($x['note']) : ''; ?></div></td>
                 <td class="small"><?php echo $e(ExpenseModel::BRANCHES[$x['branch']]); ?></td>
                 <td class="small"><?php echo $e(ExpenseModel::REPEATS[$x['repeat_every']]); ?><div class="text-muted"><?php echo $x['repeat_every'] === 'once' ? $e(date('j M Y', strtotime($x['start_date']))) : 'from ' . $e(date('j M Y', strtotime($x['start_date']))) . ($x['end_date'] ? ' to ' . $e(date('j M Y', strtotime($x['end_date']))) : ''); ?></div></td>
                 <td class="text-end fw-semibold"><?php echo $e(ExpenseModel::money((float) $x['amount'])); ?></td>
                 <td class="text-end text-nowrap">
+                    <?php if (($x['status'] ?? 'approved') === 'pending'): ?>
+                    <form method="POST" class="d-inline"><?php echo csrf_field(); ?><input type="hidden" name="action" value="decide_self_recorded">
+                        <input type="hidden" name="id" value="<?php echo (int) $x['id']; ?>"><input type="hidden" name="decision" value="approve">
+                        <button class="btn btn-sm btn-success">Approve</button></form>
+                    <form method="POST" class="d-inline" onsubmit="return confirm('Decline this expense? It will not count in the totals.');"><?php echo csrf_field(); ?><input type="hidden" name="action" value="decide_self_recorded">
+                        <input type="hidden" name="id" value="<?php echo (int) $x['id']; ?>"><input type="hidden" name="decision" value="decline">
+                        <button class="btn btn-sm btn-outline-danger">Decline</button></form>
+                    <?php else: ?>
                     <?php if ($x['receipt_path']): ?><a class="btn btn-sm btn-link" target="_blank" href="<?php echo $e(url($x['request_id'] ? 'admin/expenses/file.php?id=' . (int) $x['request_id'] : 'admin/expenses/file.php?expense=' . (int) $x['id'])); ?>">Receipt</a><?php endif; ?>
                     <?php if (!$x['request_id'] && !$stopped): ?>
                     <form method="POST" class="d-inline" onsubmit="return confirm('<?php echo $x['repeat_every'] === 'once' ? 'Delete this expense?' : 'Stop this repeating expense from today?'; ?>')"><?php echo csrf_field(); ?><input type="hidden" name="action" value="stop"><input type="hidden" name="id" value="<?php echo (int) $x['id']; ?>">
                         <button class="btn btn-sm btn-outline-danger"><?php echo $x['repeat_every'] === 'once' ? 'Delete' : 'Stop'; ?></button></form>
+                    <?php endif; ?>
                     <?php endif; ?>
                 </td>
             </tr>

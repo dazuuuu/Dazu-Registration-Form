@@ -9,6 +9,7 @@ require_once __DIR__ . '/../../../app/v1/models/Session.php';
 require_once __DIR__ . '/../../../app/v1/controllers/StudentController.php';
 require_once __DIR__ . '/../../../app/v1/services/StudentNotifier.php';
 require_once __DIR__ . '/../../../app/v1/helpers/study_location.php';
+require_once __DIR__ . '/../../../app/v1/helpers/course_duration.php';
 
 use Models\Connection;
 use Models\RegistrationModel;
@@ -47,9 +48,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $r = (new StudentController())->sendCredentials($regId);
         if ($r['ok']) {
             $mail = (new StudentNotifier($pdo, null, true))->sendCredentials($reg, $r['temp_password']);
-            SessionModel::setFlash(!empty($mail['ok']) ? 'success' : 'warning', !empty($mail['ok'])
-                ? 'New sign-in details emailed to ' . htmlspecialchars($reg['email']) . '.'
-                : 'Password reset, but the email failed. Temporary password: <strong>' . htmlspecialchars($r['temp_password']) . '</strong>');
+            [$flashType, $flashMsg] = StudentNotifier::credentialsFlash($mail, $reg, $r['temp_password']);
+            SessionModel::setFlash($flashType, $flashMsg);
         } else {
             SessionModel::setFlash('error', $r['error']);
         }
@@ -64,15 +64,22 @@ $tutorSql = $tutorsReady
     : "NULL";
 $rows = $pdo->query(
     "SELECT r.id, r.full_name, r.email, r.phone, r.registration_no, r.created_at, r.course_fee, r.registration_fee, r.registration_fee_waived,
-            c.title AS course_title, r.study_mode, " . study_location_col($pdo) . " AS study_location, $tutorSql AS tutors,
-            (SELECT COALESCE(SUM(p.amount), 0) FROM payments p WHERE p.registration_id = r.id AND p.status = 'approved') AS paid
+            c.title AS course_title, c.qualification, c.duration_months, c.weeks_of_study, c.days_of_study, c.hours_of_study,
+            r.study_mode, " . study_location_col($pdo) . " AS study_location, $tutorSql AS tutors,
+            (SELECT COALESCE(SUM(p.amount), 0) FROM payments p WHERE p.registration_id = r.id AND p.status = 'approved' AND p.category != 'registration_fee') AS paid
      FROM registrations r LEFT JOIN courses c ON c.id = r.course_id
      WHERE r.status = 'approved' AND r.registration_no NOT LIKE 'PREVIEW-%' ORDER BY r.created_at DESC, r.id DESC LIMIT 3000"
 )->fetchAll();
 
+$category = $_GET['category'] ?? '';
+$category = in_array($category, ['diploma', 'certificate', 'short_course'], true) ? $category : '';
+
 $students = [];
 $tot = ['fee' => 0.0, 'paid' => 0.0];
 foreach ($rows as $r) {
+    if ($category !== '' && course_qualification($r) !== $category) {
+        continue;
+    }
     $fee = (float)$r['course_fee'] + ($r['registration_fee_waived'] ? 0 : (float)$r['registration_fee']);
     $paid = (float)$r['paid'];
     $students[] = $r + ['fee' => $fee, 'bal' => max(0, $fee - $paid), 'ts' => $r['created_at'] ? strtotime($r['created_at']) : 0];
@@ -80,7 +87,8 @@ foreach ($rows as $r) {
 $num = fn($n): string => number_format((float)$n, 0);
 $col = fn(int $i): string => chr(64 + $i);
 
-$page_title = 'Students';
+$categoryLabel = ['diploma' => 'Diploma', 'certificate' => 'Certificate', 'short_course' => 'Short Skills'][$category] ?? '';
+$page_title = $categoryLabel !== '' ? $categoryLabel . ' Students' : 'Students';
 $sa_subtitle = count($students) . ' enrolled student' . (count($students) === 1 ? '' : 's') . '.';
 $sa_actions = '<a class="btn sa-btn-primary" href="enroll.php"><i class="fas fa-user-plus me-1"></i>Enrol student</a>';
 $extra_css = '<link rel="stylesheet" href="' . sa_asset('css/sheet.css') . '">';

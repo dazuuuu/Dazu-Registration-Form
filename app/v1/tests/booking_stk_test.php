@@ -44,8 +44,8 @@ $ok($row && !empty($row['registration_id']) && !empty($row['payment_id']), 'a re
 $reg = $db->prepare("SELECT * FROM registrations WHERE id = ?");
 $reg->execute([(int) $row['registration_id']]);
 $reg = $reg->fetch(PDO::FETCH_ASSOC);
-$ok((bool) $reg && preg_match('/^D[CD][A-Z]+\d{3}\/\d{2}$/', (string) $reg['registration_no']) === 1, 'a well-formed registration number was issued: ' . ($reg['registration_no'] ?? ''));
-$ok((bool) $reg && $reg['email'] === 'stktest' . $K . '@example.invalid', 'the registration carries the booking details');
+$ok((bool) $reg && preg_match('/^D[CD][A-Z]+\/\d{3}\/\d{2}$/', (string) $reg['registration_no']) === 1, 'a well-formed registration number was issued: ' . ($reg['registration_no'] ?? ''));
+$ok((bool) $reg && $reg['email'] === 'stktest' . strtolower($K) . '@example.invalid', 'the registration carries the booking details');
 
 $payment = $db->prepare("SELECT * FROM payments WHERE id = ?");
 $payment->execute([(int) $row['payment_id']]);
@@ -54,6 +54,9 @@ $ok((bool) $payment && $payment['status'] === 'approved' && !empty($payment['rec
 
 $booking = en_booking($db, (int) $row['booking_id']);
 $ok((bool) $booking && $booking['status'] === 'confirmed' && $booking['payment_status'] === 'paid', 'the booking is confirmed and paid');
+
+$listed = en_bookings($db, ['q' => $booking['reference']]);
+$ok(count($listed) === 1 && (int) $listed[0]['id'] === (int) $booking['id'], 'admin search finds the paid booking exactly once');
 
 $status = bkp_status($db, $checkoutId);
 $ok($status['success'] && $status['payment_status'] === 'paid' && $status['registration_no'] === $reg['registration_no'], 'bkp_status() reports paid with the registration number');

@@ -29,14 +29,14 @@ if (!function_exists('cert_student_balance')) {
         $where = $reg['user_id'] ? "r.user_id = :k AND r.status = 'approved'" : "r.id = :k";
         $st = $db->prepare(
             "SELECT r.course_fee, r.registration_fee, r.registration_fee_waived,
-                    (SELECT COALESCE(SUM(p.amount), 0) FROM payments p WHERE p.registration_id = r.id AND p.status = 'approved') AS paid
+                    (SELECT COALESCE(SUM(p.amount), 0) FROM payments p WHERE p.registration_id = r.id AND p.status = 'approved' AND p.category != 'registration_fee') AS paid
              FROM registrations r WHERE $where"
         );
         $st->execute([':k' => $reg['user_id'] ?: $registrationId]);
         $fee = 0.0;
         $paid = 0.0;
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $e) {
-            $fee += (float) $e['course_fee'] + ($e['registration_fee_waived'] ? 0 : (float) $e['registration_fee']);
+            $fee += (float) $e['course_fee']; // registration fee is a separate one-time charge, never counted toward course fees owed
             $paid += (float) $e['paid'];
         }
         return max(0.0, $fee - $paid);

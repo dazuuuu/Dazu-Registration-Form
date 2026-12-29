@@ -301,7 +301,7 @@ function getYoutubeId($url) {
     .service-hero { padding: var(--space-10) 0; }
   }
   </style>
-</head>
+<?php require __DIR__ . '/../components/public/scroll_motion.php'; ?></head>
 <body>
 
 <?php include __DIR__ . '/../components/public/navbar.php'; ?>

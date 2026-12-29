@@ -31,6 +31,25 @@ if (isset($_GET['staff'])) {
     echo $pdf;
     exit;
 }
+// Secretary / Superadmin staff card: ?staff2=<kind>:<users.id>. They get their own; admins/superadmins any.
+if (isset($_GET['staff2'])) {
+    require_once __DIR__ . '/../../app/v1/services/StaffIdGeneric.php';
+    [$kind, $who] = array_pad(explode(':', (string) $_GET['staff2'], 2), 2, '');
+    $who = (int) $who;
+    $uid = (int) ($_SESSION['user_id'] ?? 0);
+    $admin = SessionModel::get('logged_in') === true && in_array(SessionModel::get('role'), ['superadmin', 'admin'], true);
+    $t = isset(SID_KINDS[$kind]) && ($admin || ($who === $uid && SessionModel::get('logged_in') === true)) ? sid_person($db, $kind, $who) : null;
+    if (!$t) { http_response_code(404); exit('Staff ID card not found.'); }
+    $t = sid_issue($db, $kind, $t);
+    $card = sid_card($db, $t, $kind);
+    $print = $admin && !empty($_GET['print']);
+    $pdf = idc_pdf_bytes($card, $print);
+    header('Content-Type: application/pdf');
+    header('Content-Disposition: ' . (!empty($_GET['dl']) ? 'attachment' : 'inline') . '; filename="' . idc_pdf_filename($card, $print) . '"');
+    header('Cache-Control: private, no-cache, must-revalidate');
+    echo $pdf;
+    exit;
+}
 // Manually entered card (Generate ID card → Manual entry): ?manual=<manual_id_cards.id>, admins only.
 if (isset($_GET['manual'])) {
     require_once __DIR__ . '/../../app/v1/services/ManualIdService.php';

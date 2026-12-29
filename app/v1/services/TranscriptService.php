@@ -264,7 +264,7 @@ if (!function_exists('tr_installed')) {
         $rows = [];
         foreach (subjectMarks($db, $uid, $courseId) as $m) {
             $no = (int) ($nos[$m['subject_id']] ?? 0);
-            $rows[] = ['sort' => $no ?: 9000 + $m['subject_id'], 'code' => $prefix . ' / ' . ($no ?: '—'), 'subject' => $m['name'], 'detail' => '',
+            $rows[] = ['sort' => $no ?: 9000 + $m['subject_id'], 'code' => $prefix . ' / ' . ($no ?: '—'), 'subject' => $m['name'], 'detail' => subj_counts_text($m),
                        'mark' => $m['mark'], 'grade' => tr_grade($m['mark'])];
         }
         usort($rows, fn($a, $b) => $a['sort'] <=> $b['sort']);

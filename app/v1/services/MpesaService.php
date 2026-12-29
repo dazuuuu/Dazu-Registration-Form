@@ -9,6 +9,18 @@ class MpesaService {
         $this->cfg = $cfg;
     }
 
+    /**
+     * Checks a callback endpoint's optional shared secret (config key 'callback_secret') against ?key= on
+     * the request. Daraja doesn't sign its callbacks, so this is what stops anyone who guesses a callback
+     * URL from POSTing a forged "payment succeeded" body. Returns true (no check) when no secret is
+     * configured yet, so this never breaks an existing setup — it only takes effect once an admin sets one.
+     */
+    public static function callbackKeyOk(array $cfg): bool {
+        $expected = (string) ($cfg['callback_secret'] ?? '');
+        if ($expected === '') return true;
+        return hash_equals($expected, (string) ($_GET['key'] ?? ''));
+    }
+
     private function baseUrl(): string {
         return (($this->cfg['env'] ?? 'sandbox') === 'production')
             ? 'https://api.safaricom.co.ke'

@@ -143,10 +143,11 @@ class AccountingService
         } catch (Throwable $e) {
             error_log('[AccountingService balances] ' . $e->getMessage());
         }
-        // Fees: what each approved student was charged minus what they have paid (estimate; waived fees left out).
+        // Fees: what each approved student was charged for their COURSE (registration fee is a separate
+        // one-time charge, never counted toward course fees owed) minus what they have paid.
         $st = $this->db->query(
-            "SELECT SUM(GREATEST(0, COALESCE(r.course_fee, 0) + IF(COALESCE(r.registration_fee_waived, 0) = 1, 0, COALESCE(r.registration_fee, 0))
-                    - COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.registration_id = r.id AND p.status = 'approved'), 0)))
+            "SELECT SUM(GREATEST(0, COALESCE(r.course_fee, 0)
+                    - COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.registration_id = r.id AND p.status = 'approved' AND p.category != 'registration_fee'), 0)))
              FROM registrations r WHERE r.status = 'approved'"
         );
         $b['fees_owed'] = (float) $st->fetchColumn();

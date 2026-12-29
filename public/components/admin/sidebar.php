@@ -8,6 +8,11 @@ $is_class_schedule_page = $current_dir === 'settings' && ($_GET['section'] ?? ''
 $is_contact_settings_page = $current_dir === 'settings' && ($_GET['section'] ?? '') === 'contact';
 $is_footer_settings_page = $current_dir === 'settings' && ($_GET['section'] ?? '') === 'footer';
 
+function isVideoTestimonialPage() {
+    return basename(dirname($_SERVER['PHP_SELF'])) === 'testimonials'
+        && in_array(basename($_SERVER['PHP_SELF']), ['videos.php', 'create_video.php', 'bulk_video.php'], true);
+}
+
 // Determine active menu
 function isActive($path, $current_dir, $current_page) {
     if (strpos($current_dir, $path) !== false) return true;
@@ -27,6 +32,7 @@ function isSystemActive($current_dir) {
 
 // Website Content: the public-site content pages
 function isWebsiteActive($current_dir) {
+    if (isVideoTestimonialPage()) return true;
     if (isSmsActive()) {
         return false;
     }
@@ -35,11 +41,12 @@ function isWebsiteActive($current_dir) {
 
 // Others: everything that isn't Dashboard, Expense requests, System or Website Content
 function isOthersActive($current_dir, $current_page) {
+    if (isVideoTestimonialPage()) return false;
     if (isStoreActive($current_dir)) {
         return true;
     }
     return in_array($current_dir, [
-        'announcements', 'notifications', 'staffcalendar', 'errors', 'classes', 'interns',
+        'announcements', 'notifications', 'sms-broadcast', 'staffcalendar', 'errors', 'classes', 'interns',
         'resources', 'partners', 'testimonials', 'orders', 'enquiries', 'projects', 'services',
         'progress', 'selfstudy', 'certificates', 'id_cards', 'directors', 'system', 'settings',
     ], true) || in_array($current_page, ['backup.php', 'import.php'], true);
@@ -105,9 +112,14 @@ function isSmsSection($section) {
             </a>
             <?php if (empty($_SESSION['tutor_admin']) && (int) $role_id === 2): ?>
             <a href="<?php echo url('admin/expenses/index.php'); ?>"
-               class="nav-link <?php echo $current_dir == 'expenses' ? 'active' : ''; ?>">
+               class="nav-link <?php echo $current_dir == 'expenses' && basename($_SERVER['PHP_SELF'] ?? '') !== 'record.php' ? 'active' : ''; ?>">
                 <i class="fas fa-receipt"></i>
                 <span>Expense requests</span>
+            </a>
+            <a href="<?php echo url('admin/expenses/record.php'); ?>"
+               class="nav-link <?php echo $current_dir == 'expenses' && basename($_SERVER['PHP_SELF'] ?? '') === 'record.php' ? 'active' : ''; ?>">
+                <i class="fas fa-table-cells"></i>
+                <span>Record expenses</span>
             </a>
             <?php endif; ?>
             <!--nav:system-->
@@ -173,10 +185,30 @@ function isSmsSection($section) {
                                         <i class="fas fa-user-plus"></i>
                                         <span>Enrol Student</span>
                                     </a>
+                                    <a href="<?php echo url('admin/students/index.php?category=diploma'); ?>"
+                                       class="nav-link <?php echo $current_dir == 'students' && ($_GET['category'] ?? '') === 'diploma' ? 'active' : ''; ?>">
+                                        <i class="fas fa-graduation-cap"></i>
+                                        <span>Diploma Students</span>
+                                    </a>
+                                    <a href="<?php echo url('admin/students/index.php?category=certificate'); ?>"
+                                       class="nav-link <?php echo $current_dir == 'students' && ($_GET['category'] ?? '') === 'certificate' ? 'active' : ''; ?>">
+                                        <i class="fas fa-certificate"></i>
+                                        <span>Certificate Students</span>
+                                    </a>
+                                    <a href="<?php echo url('admin/students/index.php?category=short_course'); ?>"
+                                       class="nav-link <?php echo $current_dir == 'students' && ($_GET['category'] ?? '') === 'short_course' ? 'active' : ''; ?>">
+                                        <i class="fas fa-bolt"></i>
+                                        <span>Short Skills Students</span>
+                                    </a>
                                     <a href="<?php echo url('admin/students/finished.php'); ?>"
                                        class="nav-link <?php echo basename($_SERVER['PHP_SELF'] ?? '') === 'finished.php' ? 'active' : ''; ?>">
                                         <i class="fas fa-user-check"></i>
                                         <span>Completed &amp; Paused</span>
+                                    </a>
+                                    <a href="<?php echo url('admin/students/locked.php'); ?>"
+                                       class="nav-link <?php echo basename($_SERVER['PHP_SELF'] ?? '') === 'locked.php' ? 'active' : ''; ?>">
+                                        <i class="fas fa-lock"></i>
+                                        <span>Locked Accounts</span>
                                     </a>
                                 </div>
                             </div>
@@ -307,6 +339,9 @@ function isSmsSection($section) {
                             <i class="fas fa-users"></i>
                             <span>Team</span>
                         </a>
+                        <a href="<?= url('admin/testimonials/videos.php') ?>" class="nav-link <?= isVideoTestimonialPage() ? 'active' : '' ?>">
+                            <i class="fas fa-video"></i><span>Video Testimonials</span>
+                        </a>
                         <a href="<?php echo url('admin/gallery/index.php'); ?>"
                            class="nav-link <?php echo isActive('gallery', $current_dir, $current_page) ? 'active' : ''; ?>">
                             <i class="fas fa-images"></i>
@@ -350,7 +385,7 @@ function isSmsSection($section) {
                         if (!function_exists('csrf_field')) { require_once __DIR__ . '/../../../app/v1/helpers/uploads.php'; }
                         ?>
 
-                        <?php $othContentActive = in_array($current_dir, ['announcements', 'notifications'], true); ?>
+                        <?php $othContentActive = in_array($current_dir, ['announcements', 'notifications', 'sms-broadcast'], true); ?>
                         <div class="nav-item">
                             <a href="#othContentMenu" class="nav-link <?php echo $othContentActive ? 'active' : ''; ?>"
                                data-bs-toggle="collapse" role="button" aria-expanded="false">
@@ -369,6 +404,11 @@ function isSmsSection($section) {
                                        class="nav-link <?php echo $current_dir == 'notifications' ? 'active' : ''; ?>">
                                         <i class="fas fa-bell"></i>
                                         <span>Notifications</span>
+                                    </a>
+                                    <a href="<?php echo url('admin/sms-broadcast/index.php'); ?>"
+                                       class="nav-link <?php echo $current_dir == 'sms-broadcast' ? 'active' : ''; ?>">
+                                        <i class="fas fa-comment-sms"></i>
+                                        <span>Bulk SMS</span>
                                     </a>
                                 </div>
                             </div>
@@ -431,7 +471,7 @@ function isSmsSection($section) {
                                         <span>Partners</span>
                                     </a>
                                     <a href="<?php echo url('admin/testimonials/index.php'); ?>"
-                                       class="nav-link <?php echo isActive('testimonials', $current_dir, $current_page) ? 'active' : ''; ?>">
+                                       class="nav-link <?php echo !isVideoTestimonialPage() && isActive('testimonials', $current_dir, $current_page) ? 'active' : ''; ?>">
                                         <i class="fas fa-star"></i>
                                         <span>Testimonials</span>
                                     </a>
@@ -537,12 +577,22 @@ function isSmsSection($section) {
                             <div class="collapse" id="othToolsMenu">
                                 <div class="ps-4 mt-2">
                                     <a href="<?php echo url('admin/system/updates.php'); ?>"
-                                       class="nav-link <?php echo $current_dir == 'system' ? 'active' : ''; ?>">
+                                       class="nav-link <?php echo $current_dir == 'system' && !in_array(basename($_SERVER['PHP_SELF'] ?? ''), ['emails.php', 'staff_emails.php'], true) ? 'active' : ''; ?>">
                                         <i class="fas fa-database"></i>
                                         <span>System Updates</span>
                                         <?php if (!empty($pending_migration_count)): ?>
                                             <span class="updates-badge"><?php echo (int) $pending_migration_count; ?></span>
                                         <?php endif; ?>
+                                    </a>
+                                    <a href="<?php echo url('admin/system/emails.php'); ?>"
+                                       class="nav-link <?php echo basename($_SERVER['PHP_SELF'] ?? '') === 'emails.php' ? 'active' : ''; ?>">
+                                        <i class="fas fa-at"></i>
+                                        <span>Email Accounts</span>
+                                    </a>
+                                    <a href="<?php echo url('admin/system/staff_emails.php'); ?>"
+                                       class="nav-link <?php echo basename($_SERVER['PHP_SELF'] ?? '') === 'staff_emails.php' ? 'active' : ''; ?>">
+                                        <i class="fas fa-user-tag"></i>
+                                        <span>Staff Mailboxes</span>
                                     </a>
                                     <?php if ($exportMenuOn): ?>
                                     <a href="<?php echo url('admin/backup.php'); ?>"
@@ -684,6 +734,7 @@ $adm_sheets = [
         ['New post', 'admin/blogs/create.php', 'fa-plus'],
         ['Category', 'admin/blogs/categories.php', 'fa-folder'],
         ['Team', 'admin/team/index.php', 'fa-users'],
+        ['Video Testimonials', 'admin/testimonials/videos.php', 'fa-video'],
         ['Gallery', 'admin/gallery/index.php', 'fa-images'],
         ['Campus media', 'admin/campus-media/index.php', 'fa-camera-retro'],
     ]],
@@ -691,6 +742,7 @@ $adm_sheets = [
         !empty($_SESSION['tutor_admin']) ? ['My tutor portal', 'tutor/dashboard/index.php', 'fa-chalkboard-teacher'] : null,
         ['Announcements', 'admin/announcements/index.php', 'fa-bullhorn'],
         ['Notifications', 'admin/notifications/index.php', 'fa-bell'],
+        ['Bulk SMS', 'admin/sms-broadcast/index.php', 'fa-comment-sms'],
         ['Error log', 'admin/errors/index.php', 'fa-triangle-exclamation'],
         ['Classes & attendance', 'admin/classes/index.php', 'fa-calendar-days'],
         ['Resources & IDs', 'admin/resources/index.php', 'fa-folder-open'],

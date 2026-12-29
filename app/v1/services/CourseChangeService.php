@@ -31,7 +31,7 @@ class CourseChangeService
     public function enrolments(array $reg): array
     {
         $select = "SELECT r.*, c.title AS course_title,
-                    (SELECT COALESCE(SUM(p.amount), 0) FROM payments p WHERE p.registration_id = r.id AND p.status = 'approved') AS paid
+                    (SELECT COALESCE(SUM(p.amount), 0) FROM payments p WHERE p.registration_id = r.id AND p.status = 'approved' AND p.category != 'registration_fee') AS paid
              FROM registrations r LEFT JOIN courses c ON c.id = r.course_id";
         if (empty($reg['user_id'])) {
             // No portal account yet: just this registration, with the same paid/course_title columns.
@@ -91,7 +91,7 @@ class CourseChangeService
         $inst = RegistrationModel::calculateInstallments((float) $course['course_fee'], $plan, course_effective_months($course));
 
         $paid = $this->paidFor((int) $reg['id']);
-        $fee = (float) $course['course_fee'] + ($reg['registration_fee_waived'] ? 0 : (float) $reg['registration_fee']);
+        $fee = (float) $course['course_fee']; // registration fee is a separate one-time charge, never counted toward course fees owed
         $status = ($paid >= $fee && $fee > 0) ? 'paid_in_full' : ($paid > 0 ? 'partial' : 'current');
         $note = mb_substr('Transferred from ' . $fromTitle . ' on ' . date('d M Y') . ($reg['fee_balance_note'] ? ' · ' . $reg['fee_balance_note'] : ''), 0, 255);
 
@@ -134,7 +134,7 @@ class CourseChangeService
 
     private function paidFor(int $registrationId): float
     {
-        $st = $this->pdo->prepare("SELECT COALESCE(SUM(amount), 0) FROM payments WHERE registration_id = ? AND status = 'approved'");
+        $st = $this->pdo->prepare("SELECT COALESCE(SUM(amount), 0) FROM payments WHERE registration_id = ? AND status = 'approved' AND category != 'registration_fee'");
         $st->execute([$registrationId]);
         return (float) $st->fetchColumn();
     }

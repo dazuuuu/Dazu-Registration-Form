@@ -14,6 +14,7 @@
 // Courses with no subjects behave exactly as before: nothing here touches the course average.
 
 require_once __DIR__ . '/AssignmentAverage.php';
+require_once __DIR__ . '/SelfStudySubject.php';
 
 if (!function_exists('subjectMarks')) {
     define('SUBJ_PASS', 50);
@@ -264,12 +265,29 @@ if (!function_exists('subjectMarks')) {
         return $mark >= 70 ? 'Distinction' : ($mark >= 60 ? 'Credit' : ($mark >= SUBJ_PASS ? 'Pass' : 'Failed'));
     }
 
-    /** Mark, status and counts of ONE subject from that subject's rows, through the course average service. Pure (no database). */
+    /**
+     * Mark, status and counts of ONE subject from that subject's rows, through the course average service. Pure (no database).
+     * A row with kind 'ss_quiz' (a Self-study module quiz) or 'ss_exam' (its Checkpoint/Final Exam) counts exactly like any other
+     * row here (SelfStudySubject.php builds them already "released", so they are never excluded or treated differently) — this
+     * is the one place that also tallies them separately, for the "N quizzes / N exams" text; the average itself is still worked
+     * out by AssignmentAverage::compute() alone, nothing here adds a second copy of that maths.
+     */
     function subj_compute(array $subject, array $rows, ?int $now = null): array
     {
         $r = AssignmentAverage::compute($rows, $now);
         $assignments = $monthly = $assignmentsTotal = $monthlyTotal = 0;
+        $quizzes = $exams = $quizzesTotal = $examsTotal = 0;
+        $ssItems = [];
         foreach ($r['items'] as $it) {
+            if ($it['kind'] === 'ss_quiz' || $it['kind'] === 'ss_exam') {
+                $isExam = $it['kind'] === 'ss_exam';
+                $isExam ? $examsTotal++ : $quizzesTotal++;
+                $taken = $it['released'] && $it['status'] === 'graded' && $it['percent'] !== null && $it['percent'] > 0;
+                if ($it['released'] && $it['status'] === 'graded') { $isExam ? $exams++ : $quizzes++; }
+                $ssItems[] = ['title' => $it['title'], 'kind' => $it['kind'], 'taken' => $taken,
+                              'display' => $taken ? (int) round($it['percent']) . '%' : 'Not taken: 0%'];
+                continue;
+            }
             $isMonthly = $it['kind'] === 'monthly';
             $isMonthly ? $monthlyTotal++ : $assignmentsTotal++;
             if ($it['released'] && $it['status'] === 'graded') $isMonthly ? $monthly++ : $assignments++;
@@ -285,7 +303,19 @@ if (!function_exists('subjectMarks')) {
             'status' => $status, 'word' => subj_result_word($mark), 'passed' => $mark === null ? null : $mark >= SUBJ_PASS,
             'counted' => $r['counted'], 'assignments_marked' => $assignments, 'monthly_marked' => $monthly,
             'assignments_total' => $assignmentsTotal, 'monthly_total' => $monthlyTotal,
+            'quizzes_marked' => $quizzes, 'quizzes_total' => $quizzesTotal, 'exams_marked' => $exams, 'exams_total' => $examsTotal,
+            'self_study_items' => $ssItems,
         ];
+    }
+
+    /** "9 assignments · 2 monthly projects · 3 quizzes · 2 exams" — only the parts that apply to this subject. */
+    function subj_counts_text(array $m): string
+    {
+        $parts = [(int) $m['assignments_marked'] . ' assignment' . ($m['assignments_marked'] === 1 ? '' : 's')];
+        $parts[] = (int) $m['monthly_marked'] . ' of ' . (int) $m['monthly_expected'] . ' monthly project' . ((int) $m['monthly_expected'] === 1 ? '' : 's');
+        if (!empty($m['quizzes_total'])) $parts[] = (int) $m['quizzes_total'] . ' quiz' . ((int) $m['quizzes_total'] === 1 ? '' : 'zes');
+        if (!empty($m['exams_total'])) $parts[] = (int) $m['exams_total'] . ' exam' . ((int) $m['exams_total'] === 1 ? '' : 's');
+        return implode(' · ', $parts);
     }
 
     /**
@@ -314,8 +344,12 @@ if (!function_exists('subjectMarks')) {
             $tid = (int) $s['tutor_id'];
             $weights[$tid] ??= subj_effective_weights($db, $courseId, $tid);
             $s['effective_weight'] = $weights[$tid][(int) $s['id']] ?? ($s['weight'] === null ? null : (float) $s['weight']);
-            if (!(int) $s['is_active'] && empty($by[(int) $s['id']])) continue;   // an inactive subject with no work does not show
-            $out[] = subj_compute($s, $by[(int) $s['id']] ?? [], $now);
+            $rows = $by[(int) $s['id']] ?? [];
+            // Self-study module quizzes / Checkpoint / Final Exam of courses linked to this subject, for courses the student was
+            // given (self_study_access) — sits on top of the assignment rows above, never replacing or recalculating them.
+            $rows = array_merge($rows, sstx_subject_rows($db, $studentUserId, (int) $s['id'], $now));
+            if (!(int) $s['is_active'] && empty($rows)) continue;   // an inactive subject with no work does not show
+            $out[] = subj_compute($s, $rows, $now);
         }
         return $out;
     }
@@ -419,6 +453,12 @@ if (!function_exists('subjectMarks')) {
         $q = $db->prepare('SELECT kind, COUNT(*) FROM tutor_assignments WHERE subject_id = ? AND status = ? AND COALESCE(is_template, 0) = 0 GROUP BY kind');
         $q->execute([$sid, 'published']);
         $kinds = $q->fetchAll(PDO::FETCH_KEY_PAIR);
-        return ['subject' => $s, 'students' => $students, 'assignments' => (int) array_sum(array_diff_key($kinds, ['monthly' => 1])), 'monthly' => (int) ($kinds['monthly'] ?? 0)];
+        $quizzes = $exams = 0;
+        foreach (sstx_courses_for_subject($db, $sid) as $cid) {
+            $quizzes += (int) ss2_rows($db, 'SELECT COUNT(*) AS n FROM self_study_modules WHERE course_id = ? AND archived_at IS NULL', [$cid])[0]['n'];
+            $exams += 2; // Checkpoint Exam + Final Exam, every Self-study course has exactly these two
+        }
+        return ['subject' => $s, 'students' => $students, 'assignments' => (int) array_sum(array_diff_key($kinds, ['monthly' => 1])), 'monthly' => (int) ($kinds['monthly'] ?? 0),
+                'quizzes' => $quizzes, 'exams' => $exams];
     }
 }

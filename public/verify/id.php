@@ -45,6 +45,23 @@ if (preg_match('/^[a-f0-9]{16,64}$/', $key)) {
             }
         } catch (Throwable $e) { /* table not installed yet */ }
     }
+    if (!$card) {
+        // Secretary / Superadmin staff card: active while the account is.
+        try {
+            require_once __DIR__ . '/../../app/v1/services/StaffIdGeneric.php';
+            foreach (SID_KINDS as $sk => $info) {
+                $st = \Models\Connection::getInstance()->getConnection()->prepare(
+                    "SELECT IF(u.is_active = 1, 'approved', 'inactive') AS reg_status, 'generated' AS status, s.valid_until,
+                            COALESCE(NULLIF(TRIM(s.display_role), ''), ?) AS snapshot_course,
+                            COALESCE(NULLIF(TRIM(s.display_name), ''), COALESCE(NULLIF(TRIM(CONCAT(COALESCE(up.first_name,''), ' ', COALESCE(up.last_name,''))), ''), u.username)) AS snapshot_name,
+                            1 AS staff, u.email
+                     FROM {$info['table']} s JOIN users u ON u.id = s.user_id LEFT JOIN user_profiles up ON up.user_id = u.id WHERE s.id_qr_hash = ? LIMIT 1"
+                );
+                $st->execute([$info['role'], $key]);
+                if ($card = $st->fetch(PDO::FETCH_ASSOC) ?: null) break;
+            }
+        } catch (Throwable $e) { /* table not installed yet */ }
+    }
 }
 $staffCard = !empty($card['staff']);
 // Staff (tutors, admins, any Dazu staff): name, photo and position come from the website's Team section (Admin → Team),

@@ -148,8 +148,12 @@ class PayrollModel
         return $dates ? min($dates) : null;
     }
 
-    /** The first month that counts on the payroll; everything before it is settled (Admin → Settings: payroll_counts_from). */
-    public function countsFrom(): string
+    /**
+     * The first month that counts on the payroll; everything before it is settled (Admin → Settings: payroll_counts_from).
+     * Null (the default, when nothing has been explicitly configured) means no cutoff: nothing is excluded, so unpaid
+     * balances always carry forward month to month however far back they go.
+     */
+    public function countsFrom(): ?string
     {
         try {
             $st = $this->db->prepare("SELECT setting_value FROM site_settings WHERE setting_key = 'payroll_counts_from'");
@@ -158,7 +162,7 @@ class PayrollModel
             if (preg_match('/^\d{4}-\d{2}/', $v)) return substr($v, 0, 7);
         } catch (\Throwable $e) {
         }
-        return '2026-11';
+        return null;
     }
 
     /** Students taken off this tutor earlier; what they earned is kept. */

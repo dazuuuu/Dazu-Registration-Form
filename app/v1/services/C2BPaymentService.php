@@ -6,6 +6,8 @@
 // existing one. Table: migration 144. Config: app/v1/config/mpesa_c2b.php.
 require_once __DIR__ . '/MpesaService.php';
 require_once __DIR__ . '/../models/PaymentModel.php';
+require_once __DIR__ . '/../helpers/record_payment.php';
+require_once __DIR__ . '/../helpers/registration_number.php';
 
 if (!function_exists('c2b_cfg')) {
 
@@ -69,7 +71,16 @@ if (!function_exists('c2b_cfg')) {
         $payerName = trim(implode(' ', array_filter([(string) ($body['FirstName'] ?? ''), (string) ($body['MiddleName'] ?? ''), (string) ($body['LastName'] ?? '')])));
 
         $reg = null;
-        if ($billRef !== '') {
+        if ($billRef !== '' && ctype_digit($billRef)) {
+            // Diploma students pay with their bare lifetime account number, e.g. "208" — the middle segment
+            // of their DD{ABBR}/208/26 registration number.
+            $st = $db->prepare("SELECT id FROM registrations WHERE status = 'approved' AND registration_no REGEXP ? LIMIT 1");
+            $st->execute(['^DD[A-Z]+/0*' . (int) $billRef . '/[0-9]{2}$']);
+            $regId = $st->fetchColumn();
+            if ($regId) $reg = ['id' => (int) $regId];
+        }
+        if (!$reg && $billRef !== '') {
+            // Fall back to the whole registration number, for anyone who typed that instead.
             $st = $db->prepare("SELECT id FROM registrations WHERE UPPER(registration_no) = ? AND status = 'approved' LIMIT 1");
             $st->execute([$billRef]);
             $regId = $st->fetchColumn();
@@ -85,6 +96,7 @@ if (!function_exists('c2b_cfg')) {
                 0,
                 'M-Pesa Paybill ' . (string) ($body['BusinessShortCode'] ?? '') . ' · Transaction ' . $transId
             );
+            record_payment_finish($db, $reg['id'], $paymentId);
         }
 
         $db->prepare('INSERT INTO c2b_transactions

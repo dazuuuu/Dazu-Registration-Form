@@ -69,7 +69,7 @@ class TutorController {
         $stmt->execute([':id' => $sub['registration_id']]);
         if ($student = $stmt->fetch()) {
             $sub['submission_type'] = 'question';
-            $this->notifier->sendGradedNotice($student['email'], $student['full_name'], $sub, (float) ($sub['max_score'] ?: 10));
+            $this->notifier->sendGradedNotice($student['email'], $student['full_name'], $sub, (float) ($sub['max_score'] ?: 10), $tutorUserId);
         }
         $this->notifyGraded((int) $sub['registration_id'], (string) $sub['item_title'], $marks, (float) ($sub['max_score'] ?: 10),
             'students/course/tutor_module.php?id=' . (int) $sub['module_id'], $tutorUserId);
@@ -116,7 +116,7 @@ class TutorController {
         $stmt->execute([':id' => $sub['registration_id']]);
         $student = $stmt->fetch();
         if ($student) {
-            $this->notifier->sendGradedNotice($student['email'], $student['full_name'], $sub, $maxMarks);
+            $this->notifier->sendGradedNotice($student['email'], $student['full_name'], $sub, $maxMarks, $tutorUserId);
         }
         $this->notifyGraded((int) $sub['registration_id'], (string) $sub['item_title'], $marks, $maxMarks, 'students/course/index.php', $tutorUserId);
 

@@ -8,6 +8,7 @@
 require_once __DIR__ . '/Mailer.php';
 require_once __DIR__ . '/PortalNotifications.php';
 require_once __DIR__ . '/../models/AssignmentModel.php';
+require_once __DIR__ . '/../helpers/mail_settings.php';
 
 use Models\AssignmentModel;
 
@@ -46,7 +47,7 @@ class AssignmentNotifier
             $this->mail((int) $a['id'], $st, 'New assignment', 'New assignment: ' . $label,
                 '<p>Your tutor ' . self::e($tutor['full_name'] ?? 'your tutor') . ' has added a new assignment' . ($a['course_title'] ? ' for ' . self::e($a['course_title']) : '') . '.</p>'
                 . self::card($label, ($item['due'] ? 'Due: ' . AssignmentModel::local($item['due'], 'l j F Y, H:i') : 'No due date'), 'Submit as: ' . mb_strtolower($a['types_text']))
-                . self::button('Open assignment', $path) . self::small($lockedNote));
+                . self::button('Open assignment', $path) . self::small($lockedNote), $tutor['user_id'] ?? null);
         }
         $this->m->markNotified((int) $a['id'], array_map('intval', $uids));
     }
@@ -87,7 +88,7 @@ class AssignmentNotifier
                 '<p>Your tutor has looked at <strong>' . self::e($a['title']) . '</strong> and asked for some changes.</p>'
                 . self::card('What to change', nl2br(self::e((string) $sub['feedback_why'])), ($sub['feedback_improve'] ? nl2br(self::e((string) $sub['feedback_improve'])) : '')
                     . (!empty($sub['resubmit_by']) ? '<br>Resubmit by ' . self::e(AssignmentModel::local($sub['resubmit_by'], 'D j M, g:i A')) . ' EAT. It will not be marked Late.' : ''))
-                . self::button('Open and resubmit', $path));
+                . self::button('Open and resubmit', $path), $tutor['user_id'] ?? null);
             return;
         }
         $path = 'students/assignments/result.php?id=' . (int) $a['id'];
@@ -97,7 +98,7 @@ class AssignmentNotifier
         $this->mail((int) $a['id'], $st, $updated ? 'Result updated' : 'Your result', ($updated ? 'Your result was updated: ' : 'Your result: ') . $a['title'],
             '<p>Your tutor has ' . ($updated ? 'updated the result' : 'marked your work') . ' for <strong>' . self::e($a['title']) . '</strong>.</p>'
             . self::card($res, 'Open it to see why you got this result and what to improve.', '')
-            . self::button('View result', $path));
+            . self::button('View result', $path), $tutor['user_id'] ?? null);
     }
 
     /**
@@ -152,6 +153,7 @@ class AssignmentNotifier
     public function decided(array $a, int $uid, string $type, bool $approved, ?string $newDue, ?string $note): void
     {
         $st = $this->m->student($uid);
+        $tutor = $this->m->tutorById((int) $a['tutor_id']);
         $path = 'students/assignments/view.php?id=' . (int) $a['id'];
         $what = $type === 'unlock' ? 'unlock' : 'extension';
         $title = $approved
@@ -165,7 +167,7 @@ class AssignmentNotifier
                 : '<p>Your tutor could not ' . ($type === 'unlock' ? 'unlock' : 'give you more time for') . ' <strong>' . self::e($a['title']) . '</strong>.</p>'
                   . ($note ? self::card('Your tutor says', nl2br(self::e($note)), '') : '')
                   . self::small('Speak to your tutor if you need help with this assignment.'))
-            . self::button('Open assignment', $path));
+            . self::button('Open assignment', $path), $tutor['user_id'] ?? null);
     }
 
     /** "Due in 24 hours" reminder to one student. */
@@ -223,18 +225,19 @@ class AssignmentNotifier
             $tutor ? PortalNotifications::photoOf($this->db, (int) $tutor['user_id']) : null);
         $this->mail((int) $a['id'], $this->m->student($uid), 'A reminder from your tutor', 'Please send your work: ' . $a['title'],
             '<p>' . self::e($tutor['full_name'] ?? 'Your tutor') . ' is waiting for your work on <strong>' . self::e($a['title']) . '</strong>.</p>'
-            . self::button('Open assignment', $path));
+            . self::button('Open assignment', $path), $tutor['user_id'] ?? null);
     }
 
     /** The tutor cannot open the student's link: ask them to fix the sharing, with the simple fix for that site. */
     public function linkFix(array $a, int $uid, string $host, string $fix): void
     {
+        $tutor = $this->m->tutorById((int) $a['tutor_id']);
         $path = 'students/assignments/view.php?id=' . (int) $a['id'];
         PortalNotifications::notify($this->db, $uid, 'assignment', 'Your tutor cannot open your link: ' . $a['title'], $fix, $path);
         $this->mail((int) $a['id'], $this->m->student($uid), 'Link needs access', 'Your tutor cannot open your link: ' . $a['title'],
             '<p>Your tutor tried to open the link you sent for <strong>' . self::e($a['title']) . '</strong>, but it is private.</p>'
             . self::card('How to fix it (' . $host . ')', self::e($fix), 'Your work keeps its original sent time. Fixing the link does not make it Late.')
-            . self::button('Open assignment', $path));
+            . self::button('Open assignment', $path), $tutor['user_id'] ?? null);
     }
 
     /* ---------- Plumbing ---------- */
@@ -254,12 +257,13 @@ class AssignmentNotifier
             $body . self::button('Decide now', $path));
     }
 
-    protected function mail(int $assignmentId, array $to, string $heading, string $subject, string $body): void
+    protected function mail(int $assignmentId, array $to, string $heading, string $subject, string $body, ?int $tutorUserId = null): void
     {
         if (empty($to['email']) || !filter_var($to['email'], FILTER_VALIDATE_EMAIL)) return;
         $first = trim(explode(' ', trim((string) ($to['full_name'] ?? '')))[0] ?? '');
         $html = self::layout($heading, '<p style="margin:0 0 10px;font-weight:600">Hello ' . self::e($first !== '' ? mb_convert_case($first, MB_CASE_TITLE) : 'there') . ',</p>' . $body);
         self::$queue[] = ['to_email' => $to['email'], 'to_name' => (string) ($to['full_name'] ?? ''), 'subject' => $subject, 'html' => $html,
+                          'tutor_user_id' => $tutorUserId ?: 0,
                           '_log' => [$this->db, $assignmentId, (int) ($to['user_id'] ?? 0), $subject]];
         if (!self::$registered) {
             self::$registered = true;
@@ -267,7 +271,9 @@ class AssignmentNotifier
         }
     }
 
-    /** Send everything queued, after the response has gone to the browser. Safe to call directly (cron). */
+    /** Send everything queued, after the response has gone to the browser. Safe to call directly (cron).
+     *  Grouped by the acting tutor's own mailbox (if configured and enabled), so a tutor with a personal
+     *  mailbox sends from their own address while everyone else still shares a single default-mailbox batch. */
     public static function flush(): void
     {
         if (!self::$queue) return;
@@ -277,16 +283,27 @@ class AssignmentNotifier
         }
         $queue = self::$queue;
         self::$queue = [];
-        try {
-            $cfg = require __DIR__ . '/../config/mail.php';
-            $res = (new Mailer($cfg))->sendBatch(array_map(fn($m) => array_diff_key($m, ['_log' => 1]), $queue));
-        } catch (Throwable $e) {
-            error_log('[AssignmentNotifier] ' . $e->getMessage());
-            $res = ['sent' => 0, 'failed' => count($queue)];
+        $groups = [];
+        foreach ($queue as $i => $m) {
+            $groups[(int) $m['tutor_user_id']][] = $i;
         }
-        foreach ($queue as $m) {
+        $results = [];
+        foreach ($groups as $tutorUserId => $indexes) {
+            $items = array_map(fn($i) => array_diff_key($queue[$i], ['_log' => 1, 'tutor_user_id' => 1]), $indexes);
+            try {
+                $cfg = $tutorUserId > 0 ? mail_cfg_for_user($tutorUserId) : require __DIR__ . '/../config/mail.php';
+                $res = (new Mailer($cfg))->sendBatch($items);
+            } catch (Throwable $e) {
+                error_log('[AssignmentNotifier] ' . $e->getMessage());
+                $res = ['sent' => 0, 'failed' => count($items)];
+            }
+            foreach ($indexes as $i) {
+                $results[$i] = $res['failed'];
+            }
+        }
+        foreach ($queue as $i => $m) {
             [$db, $aid, $uid, $subject] = $m['_log'];
-            (new AssignmentModel($db))->log($aid ?: null, null, $uid ?: null, 'email', ['to' => $m['to_email'], 'subject' => $subject, 'batch_failed' => $res['failed']]);
+            (new AssignmentModel($db))->log($aid ?: null, null, $uid ?: null, 'email', ['to' => $m['to_email'], 'subject' => $subject, 'batch_failed' => $results[$i]]);
         }
     }
 

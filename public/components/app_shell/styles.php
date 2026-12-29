@@ -80,8 +80,12 @@ h1,h2,h3,h4,h5,h6{font-weight:600;letter-spacing:-.01em;color:var(--ink)}
 
 /* ── Bottom tab bar (phones/tablets) ───────────────────────────────── */
 .as-tabs{position:fixed;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:1040;display:flex;background:var(--char);border-radius:22px;padding:7px;box-shadow:0 14px 34px rgba(29,27,28,.28)}
-.as-tabs a,.as-tabs button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:7px 2px;border:0;background:transparent;border-radius:16px;color:#bdbfba;text-decoration:none;font-size:.66rem;font-weight:500;position:relative;transition:background .2s,color .2s}
-.as-tabs i{font-size:1.12rem}
+/* min-width:0 lets a tab shrink below its label's natural width — without it, flex items default to min-width:auto,
+   so on a narrow phone the last tab(s) get pushed past the edge of the bar and effectively disappear. The label
+   itself then needs to clip with an ellipsis instead of forcing the tab wider than its 1/n share of the bar. */
+.as-tabs a,.as-tabs button{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:7px 2px;border:0;background:transparent;border-radius:16px;color:#bdbfba;text-decoration:none;font-size:.66rem;font-weight:500;position:relative;transition:background .2s,color .2s}
+.as-tabs a span,.as-tabs button span:not(.dot){max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.as-tabs i{font-size:1.12rem;flex:none}
 .as-tabs .on{background:var(--g);color:#fff}
 .as-tabs .dot{position:absolute;top:4px;right:calc(50% - 16px);min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#ef4444;color:#fff;font-size:.6rem;font-weight:700;line-height:16px}
 @media(min-width:992px){.as-tabs{display:none}}
@@ -91,7 +95,7 @@ h1,h2,h3,h4,h5,h6{font-weight:600;letter-spacing:-.01em;color:var(--ink)}
 .as-sheet.offcanvas-bottom{display:flex;flex-direction:column}
 /* The sheet body scrolls: without min-height:0 a long list grows past the screen and the last items cannot be reached. */
 .as-sheet .offcanvas-body{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}
-@media(max-width:359.98px){.as-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.as-tabs a,.as-tabs button{font-size:.58rem}}
+@media(max-width:359.98px){.as-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.as-tabs a,.as-tabs button{font-size:.58rem;padding:7px 1px}.as-tabs i{font-size:1rem}}
 .as-sheet .grab{width:42px;height:5px;border-radius:3px;background:#d8dbd4;margin:10px auto 2px}
 .as-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .as-grid a{display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px 6px;border-radius:16px;background:#f6f7f4;color:var(--ink);text-decoration:none;font-size:.78rem;font-weight:500;text-align:center}

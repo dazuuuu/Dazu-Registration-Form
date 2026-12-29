@@ -7,12 +7,22 @@ require_once __DIR__ . '/../../../app/v1/helpers/middleware.php';
 require_once __DIR__ . '/../../../app/v1/helpers/uploads.php';
 require_once __DIR__ . '/../../../app/v1/models/Connection.php';
 require_once __DIR__ . '/../../../app/v1/services/TutorIdService.php';
+require_once __DIR__ . '/../../../app/v1/services/ManualIdService.php';
+require_once __DIR__ . '/../../../app/v1/services/StaffIdGeneric.php';
 
 Middleware::requireAdmin();
 $db = \Models\Connection::getInstance()->getConnection();
 $self = url('admin/tutors/ids.php');
 $e = fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
 $installed = tid_installed($db) && (function () use ($db) { try { $db->query('SELECT 1 FROM id_print_batches LIMIT 1'); return true; } catch (Throwable $e) { return false; } })();
+
+// Manual tutor ID cards: typed in by the admin (name, email, photo, ID number, title), same design as a real tutor's card.
+// Uses the same manual_id_cards table/service as Student ID Cards -> Generate ID card -> Manual entry, always with role = tutor here.
+if (isset($_GET['midc_lookup'])) {
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(['results' => array_values(array_filter(midc_people_search($db, (string) $_GET['midc_lookup']), fn($r) => $r['role'] === 'tutor'))]);
+    exit;
+}
 
 $send = function (string $abs, string $name): void {
     header('Content-Type: ' . (str_ends_with($name, '.zip') ? 'application/zip' : 'application/pdf'));
@@ -52,6 +62,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (($uid = (int) $st->fetchColumn()) && ($t = staff_tutor($db, $uid))) tid_set_id_status($db, $t, 'printed');
         }
         $_SESSION['tid_flash'] = ['success', 'Marked as printed.'];
+    } elseif (($_POST['action'] ?? '') === 'manual_create') {
+        try {
+            $in = $_POST;
+            $in['role'] = 'tutor'; // this page only ever creates a tutor-style card
+            if (!empty($in['person']) && ($p = midc_person($db, (string) $in['person'])) && $p['role'] === 'tutor') {
+                $in['full_name'] = $p['full_name'];
+                if (trim((string) ($in['title'] ?? '')) === '') $in['title'] = (string) $p['title'];
+            } else {
+                unset($in['person']);
+            }
+            $res = midc_create($db, $in, $_FILES['photo'] ?? [], (int) ($_SESSION['user_id'] ?? 0));
+        } catch (\PDOException $ex) {
+            $res = ['ok' => false, 'error' => 'the manual ID cards table is not installed yet. Run System Updates (migration 071).'];
+        }
+        $_SESSION['tid_flash'] = $res['ok'] ? ['success', 'ID card created. Use the eye or print button to download it.'] : ['error', 'Cannot create the ID card: ' . $res['error']];
+    } elseif (($_POST['action'] ?? '') === 'manual_delete') {
+        midc_delete($db, (int) ($_POST['id'] ?? 0));
+        $_SESSION['tid_flash'] = ['success', 'ID card removed. Its QR code no longer verifies.'];
     }
     header('Location: ' . $self . (isset($_GET['f']) ? '?f=' . urlencode((string) $_GET['f']) : ''));
     exit;
@@ -92,6 +120,13 @@ $batches = $installed ? $db->query('SELECT b.*, u.username FROM id_print_batches
 $opt = $_SESSION['tid_print_opt'] ?? ['layout' => 'single', 'marks' => true, 'mark_sent' => true];
 $flash = $_SESSION['tid_flash'] ?? null;
 unset($_SESSION['tid_flash']);
+$manualCards = [];
+try { $manualCards = array_values(array_filter(midc_list($db), fn($m) => $m['role'] === 'tutor')); } catch (\PDOException $ex) { }
+$sidRows = [];
+foreach (['secretary', 'superadmin'] as $sk) {
+    if (!sid_installed($db, $sk)) continue;
+    foreach (sid_list($db, $sk) as $r) { $r['_kind'] = $sk; $sidRows[] = $r; }
+}
 $tone = ['ok' => 'success', 'approved' => 'success', 'needs_update' => 'warning text-dark', 'requested' => 'danger', 'none' => 'secondary',
          'preview_ready' => 'success', 'sent_to_print' => 'primary', 'printed' => 'dark', 'not_created' => 'secondary'];
 $pill = fn(string $k, string $l) => '<span class="badge rounded-pill bg-' . $tone[$k] . '">' . $e($l) . '</span>';
@@ -104,12 +139,36 @@ ob_start();
 <?php if (!$installed): ?><div class="alert alert-warning">Open System Updates and install the latest version (migrations 080 and 081) to use this page.</div><?php endif; ?>
 <?php if ($installed && !$hasDir): ?><div class="alert alert-warning d-flex justify-content-between align-items-center flex-wrap gap-2"><span>No IDs can be printed until the director signature is set.</span><a class="btn btn-sm btn-warning" href="<?php echo $e(url('admin/settings/director_signature.php')); ?>">Set director signature</a></div><?php endif; ?>
 
+<div class="d-flex justify-content-end mb-3">
+  <button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#tidManualModal"><i class="fas fa-pen-to-square me-1"></i>Manual ID card</button>
+</div>
+
 <div class="row g-3 mb-3">
   <?php foreach ([['Tutors', count($active), 'active', ''], ['Ready to print', count($readyIds), 'photo uploaded', 'text-success'],
                   ['Waiting for a photo', count(array_filter($active, fn($t) => $t['_photo'] === 'none')), 'tutor must upload', 'text-warning'],
                   ['Printed', count(array_filter($rows, fn($t) => $t['_id'] === 'printed')), 'marked as printed', '']] as [$l, $n, $sub, $cls]): ?>
     <div class="col-6 col-lg-3"><div class="card p-3 h-100"><div class="small text-muted"><?php echo $l; ?></div><div class="h3 fw-bold mb-0 <?php echo $cls; ?>"><?php echo (int) $n; ?></div><div class="small text-muted"><?php echo $sub; ?></div></div></div>
   <?php endforeach; ?>
+</div>
+
+<div class="card p-3 mb-3">
+  <h6 class="fw-bold mb-2"><i class="fas fa-user-tie me-1 text-success"></i>Secretary &amp; Superadmin staff IDs</h6>
+  <div class="small text-muted mb-2">Secretaries and superadmin edit their own name, title, email and signature from their own dashboard (My ID Card) — the same idea as a tutor's own ID page. The ID number and the year it expires are set here.</div>
+  <?php if (!$sidRows): ?>
+    <div class="text-center py-4 text-muted small">None yet. Run System Updates (migration 147) if this never fills in.</div>
+  <?php else: foreach ($sidRows as $sr): $srPhoto = idc_student_photo_file($db, (int) $sr['user_id']); ?>
+    <div class="idc-row" style="display:grid;grid-template-columns:52px 1fr auto;gap:.9rem;align-items:center;padding:.7rem 0;border-bottom:1px solid #f1f5f9">
+      <?php if ($srPhoto): ?><img src="<?php echo $e(user_photo_url($db, (int) $sr['user_id'])); ?>" alt="" style="width:52px;height:64px;border-radius:8px;object-fit:cover;border:2px solid #44A024">
+      <?php else: ?><div style="width:52px;height:64px;border-radius:8px;background:#eef2ec;display:flex;align-items:center;justify-content:center;color:#94a3b8"><i class="fas fa-user"></i></div><?php endif; ?>
+      <div class="min-w-0">
+        <div class="fw-semibold small"><?php echo $e(sid_name($sr)); ?> <span class="badge bg-secondary"><?php echo $e(SID_KINDS[$sr['_kind']]['role']); ?></span> <span class="text-muted"><?php echo $e($sr['staff_no'] ?: 'No ID number'); ?></span></div>
+        <div class="small text-muted"><?php echo $e(sid_role($sr, $sr['_kind'])); ?> · <?php echo $e($sr['card_email'] ?: $sr['email']); ?><?php echo $sr['valid_until'] ? ' · Valid until ' . (int) $sr['valid_until'] : ''; ?></div>
+      </div>
+      <div class="text-end text-nowrap">
+        <a class="btn btn-sm <?php echo $sr['staff_no'] ? 'btn-success' : 'btn-outline-secondary'; ?>" href="<?php echo $e(url('admin/tutors/staff_id.php?kind=' . $sr['_kind'] . '&id=' . (int) $sr['id'])); ?>">Edit / Preview</a>
+      </div>
+    </div>
+  <?php endforeach; endif; ?>
 </div>
 
 <form method="POST" id="tidsForm"><?php echo csrf_field(); ?><input type="hidden" name="action" value="download"><input type="hidden" name="scope" value="selected" id="tidsScope">
@@ -176,6 +235,113 @@ ob_start();
     <?php endif; ?>
   </div></div>
 </div>
+
+<div class="card p-3 mt-3">
+  <h6 class="fw-bold mb-2"><i class="fas fa-pen-to-square me-1 text-success"></i>Manual tutor ID cards</h6>
+  <div class="small text-muted mb-2">For a tutor with no portal account, or a card you want to type in by hand instead of pulling from their record — same card design as above.</div>
+  <?php if (!$manualCards): ?>
+    <div class="text-center py-4 text-muted small">None yet. Use <strong>Manual ID card</strong> above.</div>
+  <?php else: foreach ($manualCards as $m): $mPhoto = midc_photo_file($m); ?>
+    <div class="idc-row" style="display:grid;grid-template-columns:52px 1fr auto;gap:.9rem;align-items:center;padding:.7rem 0;border-bottom:1px solid #f1f5f9">
+      <?php if ($mPhoto && is_file($mPhoto)): ?><img src="<?php echo $e(url($m['photo_path'])); ?>" alt="" style="width:52px;height:64px;border-radius:8px;object-fit:cover;border:2px solid #44A024">
+      <?php else: ?><div style="width:52px;height:64px;border-radius:8px;background:#eef2ec;display:flex;align-items:center;justify-content:center;color:#94a3b8"><i class="fas fa-user"></i></div><?php endif; ?>
+      <div class="min-w-0">
+        <div class="fw-semibold small"><?php echo $e($m['full_name']); ?> <span class="text-muted"><?php echo $e($m['id_no']); ?></span></div>
+        <div class="small text-muted"><?php echo $e($m['title'] ?: 'Tutor'); ?><?php echo !empty($m['email']) ? ' · ' . $e($m['email']) : ''; ?> · Valid until <?php echo (int) $m['valid_until']; ?></div>
+      </div>
+      <div class="text-end text-nowrap">
+        <a class="btn btn-sm btn-outline-secondary" target="_blank" href="<?php echo $e(url('id_cards/pdf.php?manual=' . (int) $m['id'])); ?>" title="View card"><i class="fas fa-eye"></i></a>
+        <a class="btn btn-sm btn-outline-dark" href="<?php echo $e(url('id_cards/pdf.php?manual=' . (int) $m['id'] . '&print=1&dl=1')); ?>" title="Print file (bleed + crop marks)"><i class="fas fa-print"></i></a>
+        <form method="POST" class="d-inline" onsubmit="return confirm('Remove this ID card? Its QR code will stop verifying.')"><?php echo csrf_field(); ?>
+          <input type="hidden" name="action" value="manual_delete"><input type="hidden" name="id" value="<?php echo (int) $m['id']; ?>">
+          <button class="btn btn-sm btn-outline-danger" title="Remove"><i class="fas fa-trash"></i></button>
+        </form>
+      </div>
+    </div>
+  <?php endforeach; endif; ?>
+</div>
+
+<div class="modal fade" id="tidManualModal" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <form method="POST" enctype="multipart/form-data" class="modal-content">
+      <?php echo csrf_field(); ?>
+      <input type="hidden" name="action" value="manual_create">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="fas fa-pen-to-square text-success me-2"></i>Manual tutor ID card</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="row g-3">
+          <div class="col-md-7 position-relative"><label class="form-label fw-semibold">Full name</label>
+            <input type="hidden" name="person" id="tidmPerson">
+            <input type="text" name="full_name" id="tidmName" class="form-control" maxlength="150" required autocomplete="off" placeholder="Start typing a tutor's name…">
+            <div id="tidmHits" class="list-group position-absolute w-100 shadow d-none" style="z-index:1060;max-height:260px;overflow:auto"></div>
+            <div class="form-text" id="tidmPicked">Pick a tutor from the list to fill in their details, or type a new name.</div></div>
+          <div class="col-md-5"><label class="form-label fw-semibold">Email <span class="text-muted fw-normal">(optional)</span></label>
+            <input type="email" name="email" id="tidmEmail" class="form-control" maxlength="150" placeholder="name@example.com"></div>
+          <div class="col-md-6"><label class="form-label fw-semibold">Title <span class="text-muted fw-normal">(job title / department)</span></label>
+            <input type="text" name="title" id="tidmTitle" class="form-control" maxlength="150" placeholder="e.g. Tutor, Cyber Security"></div>
+          <div class="col-md-6"><label class="form-label fw-semibold">Valid until (year)</label>
+            <input type="number" name="valid_until" class="form-control" min="<?php echo date('Y'); ?>" max="2100" value="<?php echo (int) date('Y') + 1; ?>" required></div>
+          <div class="col-md-6"><label class="form-label fw-semibold">ID number <span class="text-muted fw-normal">(optional)</span></label>
+            <input type="text" name="id_no" id="tidmIdNo" class="form-control text-uppercase" maxlength="50" pattern="[A-Za-z0-9/\-]{2,50}" placeholder="Leave blank to auto-number, e.g. DTI-TUT-0007"></div>
+          <div class="col-md-6"><label class="form-label fw-semibold">Passport photo</label>
+            <input type="file" name="photo" id="tidmPhoto" class="form-control" accept="image/jpeg,image/png,image/webp" required>
+            <div class="form-text text-success d-none" id="tidmHasPhoto"><i class="fas fa-circle-check me-1"></i>A photo is already on file and will be used unless you upload a new one.</div>
+            <div class="form-text">Passport-style, JPG/PNG/WebP, max 5 MB.</div></div>
+          <div class="col-12 text-center"><img id="tidmPreview" alt="" class="d-none rounded border" style="width:100px;height:125px;object-fit:cover;border-color:#44A024!important;border-width:2px!important"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-success"><i class="fas fa-id-card me-1"></i>Create ID card</button>
+      </div>
+    </form>
+  </div>
+</div>
+<script>
+(function () {
+    const name = document.getElementById('tidmName'), person = document.getElementById('tidmPerson'), hits = document.getElementById('tidmHits'),
+          picked = document.getElementById('tidmPicked'), idNo = document.getElementById('tidmIdNo'), hasPhoto = document.getElementById('tidmHasPhoto'),
+          photo = document.getElementById('tidmPhoto'), preview = document.getElementById('tidmPreview'), title = document.getElementById('tidmTitle'),
+          email = document.getElementById('tidmEmail');
+    const esc = s => { const d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; };
+    let timer, rows = [];
+    const unpick = () => { person.value = ''; photo.required = true; hasPhoto.classList.add('d-none');
+        picked.textContent = 'Pick a tutor from the list to fill in their details, or type a new name.'; };
+    name.addEventListener('input', () => {
+        unpick(); clearTimeout(timer);
+        const q = name.value.trim();
+        if (q.length < 2) { hits.classList.add('d-none'); return; }
+        timer = setTimeout(async () => {
+            try {
+                const u = new URL(location.href); u.search = ''; u.searchParams.set('midc_lookup', q);
+                rows = (await (await fetch(u, {headers: {Accept: 'application/json'}, credentials: 'same-origin'})).json()).results || [];
+            } catch (e) { rows = []; }
+            if (q !== name.value.trim()) return;
+            hits.innerHTML = rows.length ? rows.map((r, i) => '<button type="button" class="list-group-item list-group-item-action" data-i="' + i + '"><strong>' + esc(r.full_name) +
+                '</strong><div class="small text-muted">' + esc([r.id_no, r.title].filter(Boolean).join(' · ')) + (r.has_photo ? ' · <i class="fas fa-camera"></i> photo on file' : '') + '</div></button>').join('')
+                : '<div class="list-group-item small text-muted">No tutor matches. You can still create a card for a new name.</div>';
+            hits.classList.remove('d-none');
+        }, 250);
+    });
+    hits.addEventListener('click', e => {
+        const b = e.target.closest('[data-i]'); if (!b) return;
+        const r = rows[+b.dataset.i];
+        person.value = r.key; name.value = r.full_name; title.value = r.title || ''; idNo.value = r.id_no || '';
+        photo.required = !r.has_photo; hasPhoto.classList.toggle('d-none', !r.has_photo);
+        picked.innerHTML = '<i class="fas fa-circle-check text-success me-1"></i>Filled in from the system: <strong>' + esc(r.full_name) + '</strong>' + (r.has_photo ? '' : '. Upload their passport photo.');
+        hits.classList.add('d-none');
+    });
+    document.addEventListener('click', e => { if (!hits.contains(e.target) && e.target !== name) hits.classList.add('d-none'); });
+    photo.addEventListener('change', () => {
+        const f = photo.files[0];
+        if (!f) { preview.classList.add('d-none'); return; }
+        preview.src = URL.createObjectURL(f);
+        preview.classList.remove('d-none');
+    });
+})();
+</script>
 <script>
 (function () {
     var rows = document.querySelectorAll('.tids-row:not([disabled])'), sel = document.getElementById('tidsSel'), all = document.getElementById('tidsAll');

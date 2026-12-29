@@ -71,7 +71,7 @@ $results = $stmt->fetchAll(PDO::FETCH_ASSOC);
             margin-bottom: var(--space-3);
         }
     </style>
-</head>
+<?php require __DIR__ . '/../components/public/scroll_motion.php'; ?></head>
 <body>
 
 <?php include __DIR__ . '/../components/public/navbar.php'; ?>

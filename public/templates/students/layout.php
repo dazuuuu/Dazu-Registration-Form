@@ -58,6 +58,7 @@ $slItems = [
     ['timetable', 'Timetable', 'fa-table-list', url('students/timetable/index.php'), $slDir === 'timetable', false],
     ['documents', 'My Documents', 'fa-id-card', url('students/documents/index.php'), $slDir === 'documents', false, 'More', 'Docs'],
     ['assignments', 'Assignments', 'fa-file-pen', url('students/assignments/index.php'), $slDir === 'assignments', false],
+    ['assessments', 'Assessments', 'fa-user-shield', url('students/assessments/index.php'), $slDir === 'assessments', false],
 ];
 // Capstone: only when the tutor has scheduled or opened one for this student (a draft shows nothing).
 try {
@@ -76,11 +77,14 @@ if (true) {
 $slItems[] = ['announcements', 'Announcements', 'fa-bullhorn', url('students/announcements/index.php'), $slDir === 'announcements', false];
 $slItems[] = ['notifications', 'Notifications', 'fa-bell', url('students/notifications/index.php'), $slDir === 'notifications', false];
 $slItems[] = ['profile', 'My profile', 'fa-user-circle', url('students/profile/index.php'), $slDir === 'profile', false];
+$slItems[] = ['apis', 'API Playground', 'fa-plug', url('students/apis/index.php'), $slDir === 'apis' && !in_array(basename($_SERVER['PHP_SELF'] ?? ''), ['sandbox.php', 'exam.php'], true), false];
+$slItems[] = ['apis', 'API Sandbox', 'fa-flask', url('students/apis/sandbox.php'), $slDir === 'apis' && basename($_SERVER['PHP_SELF'] ?? '') === 'sandbox.php', false];
+$slItems[] = ['apis', 'API Exams', 'fa-flag-checkered', url('students/apis/exam.php'), $slDir === 'apis' && basename($_SERVER['PHP_SELF'] ?? '') === 'exam.php', false];
 
 if ($portal_locked) {
     // Fees overdue: the course lessons are locked, but assignments and quizzes (receive, view, submit, grades),
-    // documents and payments stay open.
-    $slItems = array_values(array_filter($slItems, fn($i) => in_array($i[0], ['dashboard', 'payments', 'documents', 'timetable', 'assignments', 'capstone', 'classwork', 'notifications', 'profile'], true)));
+    // documents, payments and the API Playground (the tutor can waive it separately) stay open.
+    $slItems = array_values(array_filter($slItems, fn($i) => in_array($i[0], ['dashboard', 'payments', 'documents', 'timetable', 'assignments', 'capstone', 'classwork', 'notifications', 'profile', 'apis'], true)));
     foreach ($slItems as &$slIt) { if (in_array($slIt[0], ['documents', 'assignments'], true)) { $slIt[5] = true; $slIt[6] = null; } }
     unset($slIt);
 }

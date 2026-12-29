@@ -11,6 +11,7 @@ require_once __DIR__ . '/../../../app/v1/services/StudentNotifier.php';
 require_once __DIR__ . '/../../../app/v1/services/CourseChangeService.php';
 require_once __DIR__ . '/../../../app/v1/helpers/study_location.php';
 require_once __DIR__ . '/../../../app/v1/helpers/record_payment.php';
+require_once __DIR__ . '/../../../app/v1/helpers/guardian_contact.php';
 
 use Models\Connection;
 use Models\RegistrationModel;
@@ -41,6 +42,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         foreach ($courseSvc->enrolments($reg) as $e) if ((int) $e['id'] === $rid) return true;
         return false;
     };
+    if ($action === 'update_parent_contact') {
+        $r = guardian_contact_save($pdo, $reg, $_POST['parent_phone'] ?? '', $_POST['parent_email'] ?? '');
+        SessionModel::setFlash($r['ok'] ? 'success' : 'error', $r['ok'] ? 'Parent/guardian contact updated.' : $r['error']);
+        header('Location: ' . $self); exit();
+    }
     if ($action === 'record_payment') {
         // A payment made at the office or by M-Pesa: recorded as approved, receipt emailed, portal unlocked.
         $rid = (int) ($_POST['payment_reg_id'] ?? 0);
@@ -106,10 +112,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $r = (new StudentController())->sendCredentials($id);
         if ($r['ok']) {
             $mail = (new StudentNotifier($pdo, null, true))->sendCredentials($reg, $r['temp_password']);
-            $msg = !empty($mail['ok'])
-                ? 'New sign-in details emailed to ' . htmlspecialchars($reg['email']) . '.'
-                : 'The email did NOT send (' . htmlspecialchars((string)($mail['message'] ?? 'unknown error')) . '). Give the student these details yourself. Temporary password: <strong>' . htmlspecialchars($r['temp_password']) . '</strong>';
-            SessionModel::setFlash(!empty($mail['ok']) ? 'success' : 'warning', $msg);
+            [$flashType, $flashMsg] = StudentNotifier::credentialsFlash($mail, $reg, $r['temp_password']);
+            SessionModel::setFlash($flashType, $flashMsg);
         } else {
             SessionModel::setFlash('error', $r['error']);
         }
@@ -122,28 +126,55 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             try {
                 $pdo->beginTransaction();
-                
-                // Update specific enrolment's registration number
-                $st = $pdo->prepare('UPDATE registrations SET registration_no = ? WHERE id = ?');
-                $st->execute([$newRegNo, $regId]);
-                
-                // If it's the primary registration, also update the user login
-                if ($regId === $id && !empty($reg['user_id'])) {
-                    $uSt = $pdo->prepare('UPDATE users SET username = ? WHERE id = ?');
-                    $uSt->execute([$newRegNo, $reg['user_id']]);
+
+                $curSt = $pdo->prepare('SELECT registration_no, user_id FROM registrations WHERE id = ?');
+                $curSt->execute([$regId]);
+                $cur = $curSt->fetch();
+                $oldRegNo = (string) ($cur['registration_no'] ?? '');
+                $swappedWith = null;
+
+                if (!$cur) {
+                    throw new \RuntimeException('not_found');
                 }
-                
+
+                if ($newRegNo !== $oldRegNo) {
+                    // Someone else may already hold the number we're moving to (e.g. reassigning a diploma
+                    // student's Paybill account from 20 to 10, where 10 already belongs to another student).
+                    // Swap it to them instead of failing on the unique constraint — nobody ends up a duplicate.
+                    $dupSt = $pdo->prepare('SELECT id, user_id FROM registrations WHERE registration_no = ? AND id != ?');
+                    $dupSt->execute([$newRegNo, $regId]);
+                    $dup = $dupSt->fetch();
+
+                    if ($dup) {
+                        // Park it on a placeholder first so the unique index doesn't collide mid-swap.
+                        $pdo->prepare('UPDATE registrations SET registration_no = ? WHERE id = ?')
+                            ->execute(['__SWAP__' . $dup['id'], $dup['id']]);
+                    }
+
+                    $pdo->prepare('UPDATE registrations SET registration_no = ? WHERE id = ?')->execute([$newRegNo, $regId]);
+                    if (!empty($cur['user_id'])) {
+                        $pdo->prepare('UPDATE users SET username = ? WHERE id = ? AND username = ?')
+                            ->execute([$newRegNo, $cur['user_id'], $oldRegNo]);
+                    }
+
+                    if ($dup) {
+                        $pdo->prepare('UPDATE registrations SET registration_no = ? WHERE id = ?')->execute([$oldRegNo, $dup['id']]);
+                        if (!empty($dup['user_id'])) {
+                            $pdo->prepare('UPDATE users SET username = ? WHERE id = ? AND username = ?')
+                                ->execute([$oldRegNo, $dup['user_id'], $newRegNo]);
+                        }
+                        $swappedWith = $oldRegNo;
+                    }
+                }
+
                 $pdo->commit();
-                SessionModel::setFlash('success', 'Registration number updated to ' . htmlspecialchars($newRegNo));
-            } catch (\PDOException $e) {
+                SessionModel::setFlash('success', 'Registration number updated to ' . htmlspecialchars($newRegNo)
+                    . ($swappedWith ? '. The student who previously held it was reassigned ' . htmlspecialchars($swappedWith) . ' so neither account is duplicated.' : '.'));
+            } catch (\Throwable $e) {
                 if ($pdo->inTransaction()) {
                     $pdo->rollBack();
                 }
-                if ($e->getCode() == 23000 || $e->getCode() === '23505') {
-                    SessionModel::setFlash('error', 'That registration number is already in use by another student.');
-                } else {
-                    SessionModel::setFlash('error', 'Could not update registration number.');
-                }
+                SessionModel::setFlash('error', $e->getMessage() === 'not_found' ? 'Enrolment not found.' : 'Could not update registration number.');
             }
         }
     }
@@ -171,6 +202,9 @@ try {
     $st->execute([$id]);
     $sms = (int)$st->fetchColumn() ?: null;
 } catch (Throwable $e) { $sms = null; }
+$parentStmt = $pdo->prepare('SELECT parent_phone, parent_email FROM sms_students WHERE registration_id = :rid LIMIT 1');
+$parentStmt->execute([':rid' => $id]);
+$parent = $parentStmt->fetch() ?: ['parent_phone' => '', 'parent_email' => ''];
 $k = fn($n): string => 'KES ' . number_format((float)$n, 0);
 
 $page_title = $reg['full_name'];
@@ -178,6 +212,12 @@ $sa_subtitle = htmlspecialchars((string)$reg['registration_no']) . ' · ' . html
 $sa_actions = '<a class="sa-btn-ghost" href="index.php"><i class="fas fa-table me-1"></i>All students</a>';
 ob_start();
 ?>
+<?php if (!$parent['parent_phone']): ?>
+<div class="alert alert-warning d-flex align-items-center gap-2 mb-3">
+    <i class="fas fa-triangle-exclamation"></i>
+    <div>No parent/guardian phone number is recorded for this student — payment receipt SMS messages cannot be sent. Add it under <strong>Edit parent contact</strong> below.</div>
+</div>
+<?php endif; ?>
 <div class="row g-3 mb-3">
     <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body"><div class="text-muted small">Total fees</div><div class="fs-4 fw-bold"><?php echo $k($fee); ?></div></div></div></div>
     <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body"><div class="text-muted small">Paid</div><div class="fs-4 fw-bold text-success"><?php echo $k($paid); ?></div></div></div></div>
@@ -223,16 +263,29 @@ ob_start();
 
 <div class="row g-3">
     <div class="col-lg-7">
-        <div class="card mb-3"><div class="card-header fw-semibold">Details</div><div class="card-body">
+        <div class="card mb-3"><div class="card-header fw-semibold d-flex justify-content-between align-items-center">Details
+            <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#editParentModal"><i class="fas fa-pen me-1"></i>Edit parent contact</button></div>
+            <div class="card-body">
             <div class="row g-2 small">
                 <div class="col-sm-6"><div class="text-muted">Email</div><div class="text-break"><?php echo htmlspecialchars((string)$reg['email']); ?></div></div>
                 <div class="col-sm-6"><div class="text-muted">Phone</div><div><?php echo htmlspecialchars((string)$reg['phone']); ?></div></div>
                 <div class="col-sm-6"><div class="text-muted">Secondary Phone</div><div><?php echo !empty($reg['secondary_phone']) ? htmlspecialchars((string)$reg['secondary_phone']) : '<span class="text-muted">None</span>'; ?></div></div>
+                <div class="col-sm-6"><div class="text-muted">Parent/guardian phone</div><div><?php echo $parent['parent_phone'] ? htmlspecialchars($parent['parent_phone']) : '<span class="badge bg-warning text-dark"><i class="fas fa-triangle-exclamation me-1"></i>Missing — payment SMS receipts will not be sent</span>'; ?></div></div>
+                <div class="col-sm-6"><div class="text-muted">Parent/guardian email</div><div class="text-break"><?php echo $parent['parent_email'] ? htmlspecialchars($parent['parent_email']) : '<span class="text-muted">Not provided</span>'; ?></div></div>
                 <div class="col-sm-6"><div class="text-muted">Courses</div><div><?php echo htmlspecialchars(implode(', ', array_column($enrols, 'course_title'))); ?></div></div>
                 <div class="col-sm-6"><div class="text-muted">Tutor</div><div><?php echo $myTutors ? htmlspecialchars(implode(', ', array_column($myTutors, 'full_name'))) : '<span class="text-muted">None yet</span>'; ?></div></div>
             </div>
             <?php if ($sms): ?><a class="btn btn-sm btn-outline-secondary mt-3" href="<?php echo url('superadmin/sms/students/view.php?id=' . $sms); ?>">Open fee record</a><?php endif; ?>
         </div></div>
+
+<div class="modal fade" id="editParentModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><form method="POST" class="modal-content"><?php echo csrf_field(); ?><input type="hidden" name="action" value="update_parent_contact">
+    <div class="modal-header"><h5 class="modal-title">Parent/guardian contact</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">
+        <p class="small text-muted mb-2">Payment receipt SMS messages are sent to this phone number, not the student's.</p>
+        <div class="mb-2"><label class="form-label small">Parent/guardian phone</label><input type="text" name="parent_phone" class="form-control" value="<?php echo htmlspecialchars((string)$parent['parent_phone'], ENT_QUOTES); ?>"></div>
+        <div class="mb-0"><label class="form-label small">Parent/guardian email</label><input type="email" name="parent_email" class="form-control" value="<?php echo htmlspecialchars((string)$parent['parent_email'], ENT_QUOTES); ?>"></div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-primary">Save changes</button></div></form></div></div>
         <div class="card mb-3"><div class="card-header fw-semibold d-flex justify-content-between align-items-center">Courses
             <?php if ($available): ?><button class="btn btn-sm btn-success" data-bs-toggle="modal" data-bs-target="#addCourseModal"><i class="fas fa-plus me-1"></i>Add course</button><?php endif; ?></div>
             <div class="table-responsive"><table class="table table-sm align-middle mb-0">
@@ -324,7 +377,7 @@ ob_start();
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
-                <p class="small text-muted">Overriding the registration number updates it here and updates the student's username for logging into the portal.</p>
+                <p class="small text-muted">Overriding the registration number updates it here and updates the student's username for logging into the portal. For diploma students (incl. 1-year diploma courses like Software Engineering), the middle number is also their Paybill account number — if you reassign it to a number another diploma student already holds, that student is automatically given the number being vacated instead, so no two students ever end up sharing one.</p>
                 <div class="mb-3">
                     <label class="form-label">Registration Number</label>
                     <input type="text" class="form-control" name="new_reg_no" id="newRegNoInput" required>

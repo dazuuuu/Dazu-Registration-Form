@@ -102,10 +102,11 @@ if (!function_exists('midc_people_search')) {
 }
 
 if (!function_exists('midc_create')) {
-    /** $in: full_name, role, id_no (optional), title, valid_until. $photo: the $_FILES entry. */
+    /** $in: full_name, email (optional), role, id_no (optional), title, valid_until. $photo: the $_FILES entry. */
     function midc_create(PDO $db, array $in, array $photo, int $createdBy): array
     {
         $name = trim((string) ($in['full_name'] ?? ''));
+        $email = trim((string) ($in['email'] ?? ''));
         $role = (string) ($in['role'] ?? '');
         $title = trim((string) ($in['title'] ?? ''));
         $idNo = strtoupper(trim((string) ($in['id_no'] ?? '')));
@@ -114,6 +115,7 @@ if (!function_exists('midc_create')) {
         if ($name === '' || mb_strlen($name) > 150) return ['ok' => false, 'error' => 'Enter the full name (up to 150 characters).'];
         if (!isset(MIDC_ROLES[$role])) return ['ok' => false, 'error' => 'Choose a role.'];
         if ($role === 'student' && $title === '') return ['ok' => false, 'error' => 'Enter the course for a student card.'];
+        if ($email !== '' && (mb_strlen($email) > 150 || !filter_var($email, FILTER_VALIDATE_EMAIL))) return ['ok' => false, 'error' => 'Enter a valid email address, or leave it blank.'];
         if ($valid < (int) date('Y') || $valid > 2100) return ['ok' => false, 'error' => 'Valid-until year must be this year or later.'];
         if ($idNo !== '' && !preg_match('#^[A-Z0-9/\-]{2,50}$#', $idNo)) return ['ok' => false, 'error' => 'The ID number may only use letters, numbers, / and -.'];
         if ($idNo !== '') {
@@ -131,10 +133,19 @@ if (!function_exists('midc_create')) {
             $up = ['path' => $onFile];
         }
 
-        $db->prepare('INSERT INTO manual_id_cards (full_name, role, id_no, title, photo_path, valid_until, qr_hash, created_by)
-                      VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-           ->execute([$name, $role, $idNo !== '' ? $idNo : 'PENDING-' . bin2hex(random_bytes(6)), $title ?: null,
-                      ltrim((string) $up['path'], '/'), $valid, bin2hex(random_bytes(16)), $createdBy ?: null]);
+        $hasEmail = true;
+        try { $db->query('SELECT email FROM manual_id_cards LIMIT 0'); } catch (Throwable $e) { $hasEmail = false; }
+        if ($hasEmail) {
+            $db->prepare('INSERT INTO manual_id_cards (full_name, email, role, id_no, title, photo_path, valid_until, qr_hash, created_by)
+                          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+               ->execute([$name, $email ?: null, $role, $idNo !== '' ? $idNo : 'PENDING-' . bin2hex(random_bytes(6)), $title ?: null,
+                          ltrim((string) $up['path'], '/'), $valid, bin2hex(random_bytes(16)), $createdBy ?: null]);
+        } else {
+            $db->prepare('INSERT INTO manual_id_cards (full_name, role, id_no, title, photo_path, valid_until, qr_hash, created_by)
+                          VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+               ->execute([$name, $role, $idNo !== '' ? $idNo : 'PENDING-' . bin2hex(random_bytes(6)), $title ?: null,
+                          ltrim((string) $up['path'], '/'), $valid, bin2hex(random_bytes(16)), $createdBy ?: null]);
+        }
         $id = (int) $db->lastInsertId();
         if ($idNo === '') {
             // Auto number from the row id, e.g. DTI-DIR-0007.

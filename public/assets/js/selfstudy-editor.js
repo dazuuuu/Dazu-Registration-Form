@@ -272,7 +272,7 @@
     }
     function form(q) {
         var d = qState.data, t = q ? q.type : qState.newType, opts = q ? q.options.slice() : (t === 'multiple_choice' ? ['', '', '', ''] : []), acc = q ? q.accepted.slice() : (t === 'short_answer' ? [''] : []);
-        var h = '<form class="ssc-form" id="sscQForm" data-type="' + t + '"><div class="ssc-qt"><span class="tp">' + TYPE[t] + '</span>' + (t === 'long_answer' ? '<span class="mk hand">You mark this by hand</span>' : '<span class="mk">Auto-marked</span>') + '</div>'
+        var h = '<form class="ssc-form" id="sscQForm" method="post" action="javascript:void(0)" data-type="' + t + '"><div class="ssc-qt"><span class="tp">' + TYPE[t] + '</span>' + (t === 'long_answer' ? '<span class="mk hand">You mark this by hand</span>' : '<span class="mk">Auto-marked</span>') + '</div>'
             + '<label class="sst-l">Question</label><textarea class="sst-in" name="text" rows="2" maxlength="1000">' + esc(q ? q.text : '') + '</textarea>';
         if (t === 'multiple_choice') {
             h += '<label class="sst-l">Options (2 to 6) and the one correct answer</label><div id="sscOpts">' + opts.map(function (o, i) { return optRow(o, i, q ? q.correct === i : i === 0); }).join('') + '</div><button type="button" class="sst-btn" data-optadd="1"><i class="fas fa-plus"></i> Add option</button>';
@@ -280,12 +280,12 @@
             h += '<label class="sst-l">Accepted answers</label><div id="sscAcc">' + acc.map(accRow).join('') + '</div><button type="button" class="sst-btn" data-accadd="1"><i class="fas fa-plus"></i> Add another accepted answer</button><p class="sst-hint">Capital letters, extra spaces and full stops are ignored when the system marks it.</p>';
         } else h += '<p class="sst-hint">A long answer does not block the student. You will read it under "Answers to mark" and leave a comment. Long answers are only allowed in topic questions.</p>';
         if (d.needs_tag) h += '<label class="sst-l">Topic this question comes from (needed for the "Read again" link)</label><select class="sst-in" name="tag"><option value="">Choose a topic…</option>' + d.tags.map(function (tg) { return '<option value="' + tg.id + '"' + (q && q.tag === tg.id ? ' selected' : '') + '>' + esc(tg.label) + '</option>'; }).join('') + '</select>';
-        return h + '<div class="sst-err" id="sscQErr" role="alert"></div><div class="ssc-fb"><button class="sst-btn sst-primary" type="submit">Save question</button><button type="button" class="sst-btn" data-qcancel="1">Cancel</button></div><input type="hidden" name="id" value="' + (q ? q.id : 0) + '"></form>';
+        return h + '<div class="sst-err" id="sscQErr" role="alert"></div><div class="ssc-fb"><button class="sst-btn sst-primary" type="submit">Save question</button><button type="button" class="sst-btn" data-qcancel="1">Cancel</button></div><input type="hidden" name="qid" value="' + (q ? q.id : 0) + '"></form>';
     }
     function optRow(v, i, ok) { return '<div class="ssc-opt"><input type="radio" name="correct" value="' + i + '"' + (ok ? ' checked' : '') + ' aria-label="This is the correct answer"><input class="sst-in" type="text" maxlength="200" value="' + esc(v) + '" placeholder="Option ' + String.fromCharCode(65 + i) + '"><button type="button" data-optrm="1" aria-label="Remove option"><i class="fas fa-xmark"></i></button></div>'; }
     function accRow(v) { return '<div class="ssc-opt"><input class="sst-in" type="text" maxlength="200" value="' + esc(v) + '" placeholder="An accepted answer"><button type="button" data-accrm="1" aria-label="Remove answer"><i class="fas fa-xmark"></i></button></div>'; }
     function collect(f) {
-        var t = f.dataset.type, q = { id: parseInt(f.elements.id.value, 10) || 0, type: t, text: f.elements.text.value };
+        var t = f.dataset.type, q = { id: parseInt(f.elements.qid.value, 10) || 0, type: t, text: f.elements.text.value };
         if (t === 'multiple_choice') { var rows = $$('#sscOpts .ssc-opt', f); q.options = rows.map(function (r) { return $('input[type=text]', r).value; }); rows.forEach(function (r, i) { if ($('input[type=radio]', r).checked) q.correct = i; }); }
         if (t === 'short_answer') q.accepted = $$('#sscAcc input', f).map(function (i) { return i.value; });
         if (f.elements.tag) q.tag = parseInt(f.elements.tag.value, 10) || 0;

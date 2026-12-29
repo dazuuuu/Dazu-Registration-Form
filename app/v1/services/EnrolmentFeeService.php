@@ -15,6 +15,8 @@
  * student gets a button that opens WhatsApp with a ready message to the institution number (en_whatsapp_url()).
  */
 
+require_once __DIR__ . '/../helpers/course_duration.php';
+
 if (!defined('EN_CLASS_TIMES')) {
     // Fallback only, used until the admin sets their own (Admin -> Settings -> Class Schedule -> Book Now time slots).
     define('EN_CLASS_TIMES', ['online' => ['08:00' => '8:00 AM', '12:00' => '12:00 PM', '18:00' => '6:00 PM'], 'physical' => ['09:00' => '9:00 AM', '11:00' => '11:00 AM', '13:00' => '1:00 PM']]);
@@ -23,6 +25,21 @@ if (!defined('EN_CLASS_TIMES')) {
 }
 
 if (!function_exists('en_cfg')) {
+
+    /** Best-effort SMS to a booking's phone. Never throws — booking confirmation never depends on SMS. */
+    function en_sms(array $b, string $message): void
+    {
+        try {
+            require_once __DIR__ . '/SmsService.php';
+            $phone = (string) ($b['phone'] ?? '');
+            if ($phone === '') {
+                return;
+            }
+            (new SmsService())->send($phone, $message);
+        } catch (Throwable $e) {
+            error_log('[enrolment] SMS error: ' . $e->getMessage());
+        }
+    }
 
     /* ---------- settings ---------- */
 
@@ -90,6 +107,21 @@ if (!function_exists('en_cfg')) {
         return $c;
     }
 
+    /**
+     * The booking/admission fee for a specific course: KES 2,500 for courses of 3 months or more,
+     * KES 1,500 for shorter courses (e.g. 1 month) — see course_admission_fee(). Falls back to the
+     * admin's configured booking_fee if the course row can't be found.
+     */
+    function en_booking_fee_for_course(PDO $db, int $courseId): float
+    {
+        static $cache = [];
+        if (isset($cache[$courseId])) return $cache[$courseId];
+        $st = $db->prepare('SELECT duration_months, weeks_of_study, days_of_study, hours_of_study FROM courses WHERE id = ?');
+        $st->execute([$courseId]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        return $cache[$courseId] = $row ? course_admission_fee($row) : en_cfg($db)['booking_fee'];
+    }
+
     /** Save the fee, the payment details and the setting "Hide the Enroll form when enrolment is closed". */
     function en_cfg_save(PDO $db, array $in): array
     {
@@ -123,15 +155,16 @@ if (!function_exists('en_cfg')) {
         return 'KES ' . number_format($n, 0);
     }
 
-    /** What the fee counts as: Physical = the registration fee; Online = a payment towards the course fees. */
+    /** The booking fee is always the registration fee — a separate, one-time charge, never a
+     * payment towards the course fees, regardless of study mode. */
     function en_fee_kind(string $mode): string
     {
-        return $mode === 'physical' ? 'registration_fee' : 'course_fee_credit';
+        return 'registration_fee';
     }
 
     function en_fee_kind_line(string $mode): string
     {
-        return $mode === 'physical' ? 'It is your registration fee.' : 'It will be deducted from your course fees.';
+        return 'It is your registration fee.';
     }
 
     /** A Kenyan number as 07xxxxxxxx or 01xxxxxxxx (from 07xx, 01xx, 7xx or +254), or null. */
@@ -260,7 +293,7 @@ if (!function_exists('en_cfg')) {
         $reg = $reg->fetch(PDO::FETCH_ASSOC);
 
         $paymentModel = new \Models\PaymentModel($db);
-        $paymentId = $paymentModel->recordInitial($registrationId, (float) $b['payment_amount'], $mpesaReceipt, en_system_admin_id($db), '', '');
+        $paymentId = $paymentModel->recordInitial($registrationId, (float) $b['payment_amount'], $mpesaReceipt, en_system_admin_id($db), '', '', 'registration_fee');
         $receiptNo = $paymentModel->generateReceiptNo($paymentId);
         $payment = $paymentModel->getById($paymentId);
         require_once __DIR__ . '/ReceiptGenerator.php';
@@ -268,7 +301,8 @@ if (!function_exists('en_cfg')) {
         $db->prepare("UPDATE payments SET receipt_no = ?, receipt_html = ? WHERE id = ?")->execute([$receiptNo, $receiptHtml, $paymentId]);
 
         try {
-            $cfg = require __DIR__ . '/../config/mail.php';
+            require_once __DIR__ . '/../helpers/mail_settings.php';
+            $cfg = mail_cfg_for('finance');
             $subject = 'Your receipt — ' . $regNo;
             $intro = '<p style="font-family:Poppins,Arial,sans-serif;font-size:14px;color:#1d1b1c;max-width:640px;margin:0 auto 16px;">'
                 . 'Hello ' . en_e(en_first((string) $b['full_name'])) . ', thank you for your payment. Your institute registration number is <strong>' . en_e($regNo) . '</strong>. '
@@ -285,6 +319,8 @@ if (!function_exists('en_cfg')) {
         }
 
         en_notify_office($db, $b);
+        en_sms($b, 'Payment received for booking ' . $b['reference'] . ', amount KES ' . en_money((float) $b['payment_amount'])
+            . '. Your Registration No: ' . $regNo . '. Thank you.');
 
         return ['ok' => true, 'registration' => $reg, 'payment_id' => $paymentId, 'receipt_html' => $receiptHtml, 'registration_no' => $regNo];
     }
@@ -343,6 +379,8 @@ if (!function_exists('en_cfg')) {
             'Hello ' . en_e(en_first($b['full_name'])) . ', your booking is confirmed',
             'We have received your booking fee. This is your receipt. The fee is not refundable. ' . en_e(en_fee_kind_line((string) $b['study_mode'])),
             $rows, [['Check my booking', en_manage_url($b)]]));
+        en_sms($b, 'Booking fee received for ' . $b['reference'] . ', amount KES ' . en_money((float) $b['payment_amount'])
+            . '. Your slot is confirmed. Thank you.');
         en_invite($db, $b);   // a booking confirmed while early access is running is invited at once, with its own hold from now (invites go only to Confirmed bookings)
         return ['ok' => true];
     }
@@ -405,8 +443,9 @@ if (!function_exists('en_cfg')) {
     }
 
     /**
-     * The student was approved: put the booking fee on their record as an approved payment (once), with the booking code. Physical: the registration fee,
-     * paid. Online: a payment towards the course fees, so the balance is lower. $adminId is the office person who approved.
+     * The student was approved: put the booking fee on their record as an approved payment (once), with the
+     * booking code. The booking fee is always the registration fee — a separate one-time charge, never counted
+     * toward the course fee balance, regardless of study mode. $adminId is the office person who approved.
      */
     function en_apply_fee_on_approval(PDO $db, int $registrationId, int $adminId): void
     {
@@ -416,9 +455,8 @@ if (!function_exists('en_cfg')) {
             $b = $st->fetch(PDO::FETCH_ASSOC);
             if (!$b || $adminId <= 0) return;
             require_once __DIR__ . '/../models/PaymentModel.php';
-            $kind = (string) ($b['fee_kind'] ?: en_fee_kind((string) $b['study_mode']));
-            $note = ($kind === 'registration_fee' ? 'Registration fee paid by booking ' : 'Payment towards course fees from booking ') . $b['reference'] . ' (code ' . $b['payment_reference'] . ')';
-            (new \Models\PaymentModel($db))->recordManual($registrationId, (float) $b['payment_amount'], 'Booking ' . $b['reference'] . ' ' . strtoupper((string) $b['pay_method']) . ' ' . $b['payment_reference'], $adminId, $note);
+            $note = 'Registration fee paid by booking ' . $b['reference'] . ' (code ' . $b['payment_reference'] . ')';
+            (new \Models\PaymentModel($db))->recordManual($registrationId, (float) $b['payment_amount'], 'Booking ' . $b['reference'] . ' ' . strtoupper((string) $b['pay_method']) . ' ' . $b['payment_reference'], $adminId, $note, 'registration_fee');
             $db->prepare("UPDATE enrolment_bookings SET fee_applied_registration_id = ? WHERE id = ?")->execute([$registrationId, (int) $b['id']]);
         } catch (Throwable $e) {
             error_log('[enrolment fee] ' . $e->getMessage());
@@ -435,7 +473,7 @@ if (!function_exists('en_cfg')) {
         $b = en_booking($db, (int) $b['id']);
         en_queue($db, $b['email'], $b['full_name'], 'A slot is now yours: pay the booking fee (' . $b['reference'] . ')', en_email_html(
             'Hello ' . en_e(en_first($b['full_name'])) . ', a slot is now yours',
-            'A place has opened in <strong>' . en_e($b['course_title']) . '</strong>. Pay the booking fee of <strong>' . en_e(en_money(en_cfg($db)['booking_fee'])) . '</strong> and send your payment code to keep it. This fee is not refundable.',
+            'A place has opened in <strong>' . en_e($b['course_title']) . '</strong>. Pay the booking fee of <strong>' . en_e(en_money(en_booking_fee_for_course($db, (int) $b['course_id']))) . '</strong> and send your payment code to keep it. This fee is not refundable.',
             en_summary_rows($b), [['Pay the booking fee', en_manage_url($b)]]));
     }
 
@@ -470,7 +508,7 @@ if (!function_exists('en_cfg')) {
         try {
             $st = $db->prepare("UPDATE enrolment_bookings SET status = 'payment_received', payment_status = 'unpaid', payment_amount = ?, payment_reference = ?, pay_method = ?, fee_kind = ?
                                 WHERE id = ? AND status = 'waiting'");
-            $st->execute([en_cfg($db)['booking_fee'], $chk['code'], $method, en_fee_kind((string) $b['study_mode']), (int) $b['id']]);
+            $st->execute([en_booking_fee_for_course($db, (int) $b['course_id']), $chk['code'], $method, en_fee_kind((string) $b['study_mode']), (int) $b['id']]);
         } catch (PDOException $e) {
             return ['ok' => false, 'error' => 'This payment code has already been used. Check the code from your payment message.'];
         }
@@ -522,6 +560,14 @@ if (!function_exists('en_cfg')) {
     {
         $st = $db->prepare("SELECT id FROM enrolment_bookings WHERE UPPER(reference) = ? AND LOWER(email) = ? LIMIT 1");
         $st->execute([strtoupper(trim($ref)), strtolower(trim($email))]);
+        $id = (int) $st->fetchColumn();
+        return $id ? en_booking($db, $id) : null;
+    }
+
+    function en_by_ref(PDO $db, string $ref): ?array
+    {
+        $st = $db->prepare("SELECT id FROM enrolment_bookings WHERE UPPER(reference) = ? LIMIT 1");
+        $st->execute([strtoupper(trim($ref))]);
         $id = (int) $st->fetchColumn();
         return $id ? en_booking($db, $id) : null;
     }

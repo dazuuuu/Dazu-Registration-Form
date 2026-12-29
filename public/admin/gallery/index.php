@@ -30,7 +30,11 @@ if (isset($_GET['toggle']) && is_numeric($_GET['toggle'])) {
     exit();
 }
 
-$items = $galleryController->getAll(null, 50, 0);
+$pageSize = 50;
+$totalItems = (int) $pdo->query('SELECT COUNT(*) FROM gallery')->fetchColumn();
+$pageCount = max(1, (int) ceil($totalItems / $pageSize));
+$galleryPage = min($pageCount, max(1, (int) ($_GET['page'] ?? 1)));
+$items = $galleryController->getAll(null, $pageSize, ($galleryPage - 1) * $pageSize);
 $categories = $galleryController->getCategories();
 
 ob_start();
@@ -38,10 +42,15 @@ ob_start();
 
 <div class="card">
     <div class="card-header d-flex justify-content-between align-items-center">
-        <h5 class="mb-0">All Gallery Items</h5>
-        <a href="create.php" class="btn btn-primary btn-sm">
-            <i class="fas fa-plus"></i> Add New Item
-        </a>
+        <h5 class="mb-0">Gallery (<?= $totalItems ?>) · Newest first</h5>
+        <div>
+            <a href="bulk.php" class="btn btn-outline-primary btn-sm">
+                <i class="fas fa-folder-open"></i> Bulk upload
+            </a>
+            <a href="create.php" class="btn btn-primary btn-sm">
+                <i class="fas fa-plus"></i> Add New Item
+            </a>
+        </div>
     </div>
     <div class="card-body">
         <?php if (empty($items)): ?>
@@ -61,7 +70,7 @@ ob_start();
                             <th>Category</th>
                             <th>Status</th>
                             <th>Views</th>
-                            <th>Sort</th>
+                            <th>Curated order</th>
                             <th>Actions</th>
                         </tr>
                     </thead>
@@ -116,6 +125,13 @@ ob_start();
                     </tbody>
                 </table>
             </div>
+        <?php endif; ?>
+        <?php if ($pageCount > 1): ?>
+            <nav class="d-flex justify-content-between" aria-label="Gallery pages">
+                <?php if ($galleryPage > 1): ?><a href="?page=<?= $galleryPage - 1 ?>">Newer</a><?php endif; ?>
+                <span>Page <?= $galleryPage ?> of <?= $pageCount ?></span>
+                <?php if ($galleryPage < $pageCount): ?><a href="?page=<?= $galleryPage + 1 ?>">Older</a><?php endif; ?>
+            </nav>
         <?php endif; ?>
     </div>
 </div>

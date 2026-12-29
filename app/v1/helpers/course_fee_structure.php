@@ -8,6 +8,27 @@
 // }
 // Legacy line-item arrays are still decoded so older courses do not break.
 
+if (!function_exists('student_monthly_fee')) {
+    /**
+     * The per-month rate a monthly-plan student is billed. "Special" students are a flat 30,000/month
+     * regardless of course. Everyone else pays their own course's actual rate — course_fee divided by
+     * duration_months (the same math RegistrationModel::calculateInstallments() already uses for the
+     * monthly plan) — falling back to the standard 20,000 only when those fields aren't available.
+     */
+    function student_monthly_fee(array $registration): float
+    {
+        if (!empty($registration['is_special_student'])) {
+            return 30000.0;
+        }
+        $fee = (float) ($registration['course_fee'] ?? 0);
+        $months = (int) ($registration['duration_months'] ?? 0);
+        if ($fee > 0 && $months > 0) {
+            return round($fee / $months, 2);
+        }
+        return 20000.0;
+    }
+}
+
 if (!function_exists('course_fee_money_value')) {
     function course_fee_money_value($raw): float
     {

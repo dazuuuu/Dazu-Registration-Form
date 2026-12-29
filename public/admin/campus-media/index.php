@@ -97,6 +97,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
+$recentGallery = campus_media_for_homepage($pdo);
 $items = $model->getAll(null, 100, 0);
 $flash = $_SESSION['flash'] ?? null;
 unset($_SESSION['flash']);
@@ -109,6 +110,29 @@ ob_start();
   </div>
 <?php endif; ?>
 
+<section class="card mb-4">
+  <div class="card-body">
+    <h5>Homepage gallery</h5>
+    <p>The homepage shows the seven newest active photos from Gallery. Use Gallery to add or manage photos and videos.</p>
+    <div class="d-flex flex-wrap gap-2 mb-3">
+      <?php foreach ($recentGallery as $photo): ?>
+        <a href="<?= htmlspecialchars(url('admin/gallery/edit.php') . '?id=' . (int)$photo['id']) ?>">
+          <?php if ($photo['media_type'] === 'image'): ?>
+            <img width="96" height="96" style="object-fit:cover" class="rounded"
+                 src="<?= htmlspecialchars(campus_media_url($photo['file_path'])) ?>"
+                 alt="<?= htmlspecialchars($photo['title'] ?: 'Edit gallery photo') ?>">
+          <?php else: ?>
+            <?= htmlspecialchars($photo['title'] ?: 'Edit video') ?>
+          <?php endif; ?>
+        </a>
+      <?php endforeach; ?>
+    </div>
+    <a class="btn btn-primary" href="<?= htmlspecialchars(url('admin/gallery/index.php')) ?>">Manage gallery</a>
+    <a class="btn btn-outline-primary" href="<?= htmlspecialchars(url('admin/gallery/bulk.php')) ?>">Upload folder</a>
+  </div>
+</section>
+<h5>Campus media archive</h5>
+<p>These files are stored separately from the homepage gallery.</p>
 <div class="row g-4">
   <div class="col-lg-4">
     <div class="card">

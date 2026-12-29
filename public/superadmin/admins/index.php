@@ -64,6 +64,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             SessionModel::setFlash('error', 'Admin not found.');
         }
+    } elseif ($action === 'reset_finance_pin') {
+        try { $pdo->prepare("DELETE FROM admin_finance_pins WHERE user_id = ?")->execute([$id]); } catch (Throwable $ex) {
+        }
+        SessionModel::setFlash('success', "Finance PIN reset. They'll be asked to set a new one next time they open Finance.");
     }
     header('Location: ' . $back); exit();
 }
@@ -109,6 +113,8 @@ ob_start();
                     <div class="d-flex gap-2 flex-wrap">
                         <form method="POST" onsubmit="return confirm('Reset the password and email new sign-in details?');"><?php echo csrf_field(); ?><input type="hidden" name="action" value="reset"><input type="hidden" name="id" value="<?php echo (int)$a['id']; ?>">
                             <button class="btn btn-sm btn-outline-primary"><i class="fas fa-key me-1"></i>Reset password</button></form>
+                        <form method="POST" onsubmit="return confirm('Reset this admin\'s Finance PIN? They will set a new one next time they open Finance.');"><?php echo csrf_field(); ?><input type="hidden" name="action" value="reset_finance_pin"><input type="hidden" name="id" value="<?php echo (int)$a['id']; ?>">
+                            <button class="btn btn-sm btn-outline-secondary"><i class="fas fa-lock me-1"></i>Reset Finance PIN</button></form>
                         <form method="POST" onsubmit="return confirm('<?php echo $a['is_active'] ? 'Deactivate' : 'Activate'; ?> this admin?');"><?php echo csrf_field(); ?><input type="hidden" name="action" value="toggle"><input type="hidden" name="id" value="<?php echo (int)$a['id']; ?>">
                             <button class="btn btn-sm btn-outline-<?php echo $a['is_active'] ? 'danger' : 'success'; ?>"><?php echo $a['is_active'] ? 'Deactivate' : 'Activate'; ?></button></form>
                     </div>

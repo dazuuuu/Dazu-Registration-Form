@@ -7,17 +7,20 @@ require_once __DIR__ . '/../../../app/v1/models/Connection.php';
 require_once __DIR__ . '/../../../app/v1/models/RegistrationModel.php';
 require_once __DIR__ . '/../../../app/v1/models/PayrollModel.php';
 require_once __DIR__ . '/../../../app/v1/models/PaymentModel.php';
+require_once __DIR__ . '/../../../app/v1/models/StudentModel.php';
 require_once __DIR__ . '/../../../app/v1/models/Session.php';
 require_once __DIR__ . '/../../../app/v1/controllers/StudentController.php';
 require_once __DIR__ . '/../../../app/v1/services/StudentNotifier.php';
 require_once __DIR__ . '/../../../app/v1/services/ReceiptGenerator.php';
 require_once __DIR__ . '/../../../app/v1/services/CourseChangeService.php';
 require_once __DIR__ . '/../../../app/v1/helpers/study_location.php';
+require_once __DIR__ . '/../../../app/v1/helpers/guardian_contact.php';
 
 use Models\Connection;
 use Models\RegistrationModel;
 use Models\PayrollModel;
 use Models\PaymentModel;
+use Models\StudentModel;
 use Controllers\StudentController;
 
 Middleware::requireAdmin();
@@ -26,25 +29,6 @@ Middleware::requireAdmin();
  * Build a receipt for this payment if it doesn't have one yet, then email it to the student.
  * @return array{ok:bool, message?:string}
  */
-/** Parent/guardian contact lives in sms_students (not registrations) — create the row if this student doesn't have one yet. */
-function upsert_parent_contact(\PDO $pdo, array $reg, string $parentPhone, string $parentEmail): void {
-    $st = $pdo->prepare('SELECT id FROM sms_students WHERE registration_id = :rid LIMIT 1');
-    $st->execute([':rid' => $reg['id']]);
-    $smsId = $st->fetchColumn();
-    if ($smsId) {
-        $pdo->prepare('UPDATE sms_students SET parent_phone = :pp, parent_email = :pe WHERE id = :id')
-            ->execute([':pp' => $parentPhone ?: null, ':pe' => $parentEmail ?: null, ':id' => $smsId]);
-    } else {
-        $pdo->prepare(
-            "INSERT INTO sms_students (name, email, phone, course_id, cost, paid, status, user_id, registration_id, parent_phone, parent_email)
-             VALUES (:name, :email, :phone, :course_id, :cost, 0, 'active', :user_id, :rid, :pp, :pe)"
-        )->execute([
-            ':name' => $reg['full_name'], ':email' => $reg['email'], ':phone' => $reg['phone'],
-            ':course_id' => $reg['course_id'], ':cost' => $reg['course_fee'], ':user_id' => $reg['user_id'] ?: null,
-            ':rid' => $reg['id'], ':pp' => $parentPhone ?: null, ':pe' => $parentEmail ?: null,
-        ]);
-    }
-}
 
 function send_or_regenerate_receipt(\PDO $pdo, PaymentModel $paymentModel, int $paymentId, bool $force = false): array {
     $payment = $paymentModel->getById($paymentId);
@@ -68,6 +52,7 @@ $payroll = new PayrollModel($pdo);
 $courseSvc = new CourseChangeService($pdo);
 $payments_m = new PaymentModel($pdo);
 $regModel = new RegistrationModel($pdo);
+$studentModel = new StudentModel($pdo);
 $id = (int)($_GET['id'] ?? 0);
 $reg = $id ? $regModel->getById($id) : null;
 if (!$reg || $reg['status'] !== 'approved') {
@@ -99,7 +84,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $r = $regModel->updateContact($id, $_POST['full_name'] ?? '', $_POST['email'] ?? '', $_POST['phone'] ?? '', $_POST['secondary_phone'] ?? '');
         if ($r['ok']) {
             $reg = $regModel->getById($id);
-            upsert_parent_contact($pdo, $reg, trim($_POST['parent_phone'] ?? ''), trim($_POST['parent_email'] ?? ''));
+            $gr = guardian_contact_save($pdo, $reg, $_POST['parent_phone'] ?? '', $_POST['parent_email'] ?? '');
+            if (!$gr['ok']) {
+                SessionModel::setFlash('warning', 'Student details updated, but the parent/guardian phone was NOT saved: ' . htmlspecialchars($gr['error']));
+                header('Location: ' . $self); exit();
+            }
         }
         SessionModel::setFlash($r['ok'] ? 'success' : 'error', $r['ok'] ? 'Student details updated.' : htmlspecialchars($r['error']));
     } elseif ($action === 'record_payment') {
@@ -118,7 +107,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $mail = send_or_regenerate_receipt($pdo, $payments_m, $paymentId);
             $msg = 'Payment of ' . number_format($amount) . ' recorded.';
             $msg .= !empty($mail['ok']) ? ' Receipt emailed to the student.' : ' The receipt email did NOT send (' . htmlspecialchars((string)($mail['message'] ?? 'unknown error')) . ').';
-            SessionModel::setFlash(!empty($mail['ok']) ? 'success' : 'warning', $msg);
+            if (!empty($mail['guardian_phone_missing'])) {
+                $msg .= ' No parent/guardian phone on file — the payment SMS receipt was NOT sent. Add it under Edit above.';
+            }
+            SessionModel::setFlash((empty($mail['ok']) || !empty($mail['guardian_phone_missing'])) ? 'warning' : 'success', $msg);
         }
     } elseif ($action === 'send_receipt') {
         $paymentId = (int)($_POST['payment_id'] ?? 0);
@@ -128,7 +120,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             SessionModel::setFlash('error', 'Payment not found for this student.');
         } else {
             $mail = send_or_regenerate_receipt($pdo, $payments_m, $paymentId);
-            SessionModel::setFlash(!empty($mail['ok']) ? 'success' : 'error', !empty($mail['ok']) ? 'Receipt emailed to the student.' : 'Could not send the receipt: ' . htmlspecialchars((string)($mail['message'] ?? 'unknown error')));
+            $msg = !empty($mail['ok']) ? 'Receipt emailed to the student.' : 'Could not send the receipt: ' . htmlspecialchars((string)($mail['message'] ?? 'unknown error'));
+            if (!empty($mail['guardian_phone_missing'])) {
+                $msg .= ' No parent/guardian phone on file — the payment SMS receipt was NOT sent. Add it under Edit above.';
+            }
+            SessionModel::setFlash((empty($mail['ok']) || !empty($mail['guardian_phone_missing'])) ? 'warning' : 'success', $msg);
         }
     } elseif ($action === 'edit_payment') {
         $paymentId = (int)($_POST['payment_id'] ?? 0);
@@ -179,10 +175,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $r = (new StudentController())->sendCredentials($id);
         if ($r['ok']) {
             $mail = (new StudentNotifier($pdo, null, true))->sendCredentials($reg, $r['temp_password']);
-            $msg = !empty($mail['ok'])
-                ? 'New sign-in details emailed to ' . htmlspecialchars($reg['email']) . '.'
-                : 'The email did NOT send (' . htmlspecialchars((string)($mail['message'] ?? 'unknown error')) . '). Give the student these details yourself. Temporary password: <strong>' . htmlspecialchars($r['temp_password']) . '</strong>';
-            SessionModel::setFlash(!empty($mail['ok']) ? 'success' : 'warning', $msg);
+            [$flashType, $flashMsg] = StudentNotifier::credentialsFlash($mail, $reg, $r['temp_password']);
+            SessionModel::setFlash($flashType, $flashMsg);
         } else {
             SessionModel::setFlash('error', $r['error']);
         }
@@ -217,6 +211,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
         }
+    } elseif ($action === 'update_duration') {
+        $r = $regModel->updateDuration((int) ($_POST['dur_reg_id'] ?? 0), (int) ($_POST['months'] ?? 0));
+        SessionModel::setFlash($r['ok'] ? 'success' : 'error', $r['ok'] ? "Duration updated - now {$r['count']} months at KSh " . number_format($r['amount']) . "/month." : $r['error']);
+    } elseif ($action === 'set_special_status') {
+        $flag = !empty($_POST['is_special_student']) ? 1 : 0;
+        $pdo->prepare('UPDATE registrations SET is_special_student = ? WHERE id = ?')->execute([$flag, $id]);
+        $studentModel->recomputeMonthlyCoverage($id);
+        SessionModel::setFlash('success', $flag
+            ? 'Marked as a special student — billed KSh 30,000/month.'
+            : 'Reverted to the standard rate — billed KSh 20,000/month.');
     }
     header('Location: ' . $self); exit();
 }
@@ -230,7 +234,7 @@ $pay = $pdo->query("SELECT id, amount, status, payer_reference, registration_id,
 $payments = $pay->fetchAll();
 $fee = 0.0; $paid = 0.0;
 foreach ($enrols as &$e) {
-    $e['fee'] = (float)$e['course_fee'] + ($e['registration_fee_waived'] ? 0 : (float)$e['registration_fee']);
+    $e['fee'] = (float)$e['course_fee']; // registration fee is a separate one-time charge, never counted toward course fees owed
     $e['bal'] = max(0, $e['fee'] - (float)$e['paid']);
     $fee += $e['fee']; $paid += (float)$e['paid'];
 }
@@ -246,6 +250,12 @@ $page_title = $reg['full_name'];
 $breadcrumbs = [['label' => 'Students', 'url' => url('admin/students/index.php')], ['label' => $reg['full_name'], 'active' => true]];
 ob_start();
 ?>
+<?php if (!$parent['parent_phone']): ?>
+<div class="alert alert-warning d-flex align-items-center gap-2 mb-3">
+    <i class="fas fa-triangle-exclamation"></i>
+    <div>No parent/guardian phone number is recorded for this student — payment receipt SMS messages cannot be sent. Add it under <strong>Edit</strong> below.</div>
+</div>
+<?php endif; ?>
 <div class="row g-3 mb-3">
     <div class="col-4"><div class="card h-100"><div class="card-body"><div class="text-muted small">Paid</div><div class="fs-4 fw-bold text-success"><?php echo $k($paid); ?></div></div></div></div>
     <div class="col-4"><div class="card h-100 <?php echo $bal > 0 ? 'border-danger' : ''; ?>"><div class="card-body"><div class="text-muted small">Balance</div><div class="fs-4 fw-bold <?php echo $bal > 0 ? 'text-danger' : 'text-success'; ?>"><?php echo $k($bal); ?></div></div></div></div>
@@ -262,10 +272,24 @@ ob_start();
                 <div class="col-sm-6"><div class="text-muted">Email</div><div class="text-break"><?php echo htmlspecialchars((string)$reg['email']); ?></div></div>
                 <div class="col-sm-6"><div class="text-muted">Phone</div><div><?php echo htmlspecialchars((string)$reg['phone']); ?></div></div>
                 <div class="col-sm-6"><div class="text-muted">Secondary phone</div><div><?php echo !empty($reg['secondary_phone']) ? htmlspecialchars((string)$reg['secondary_phone']) : '<span class="text-muted">Not provided</span>'; ?></div></div>
-                <div class="col-sm-6"><div class="text-muted">Parent/guardian phone</div><div><?php echo $parent['parent_phone'] ? htmlspecialchars($parent['parent_phone']) : '<span class="text-muted">Not provided</span>'; ?></div></div>
+                <div class="col-sm-6"><div class="text-muted">Parent/guardian phone</div><div><?php echo $parent['parent_phone'] ? htmlspecialchars($parent['parent_phone']) : '<span class="badge bg-warning text-dark"><i class="fas fa-triangle-exclamation me-1"></i>Missing — payment SMS receipts will not be sent</span>'; ?></div></div>
                 <div class="col-sm-6"><div class="text-muted">Parent/guardian email</div><div class="text-break"><?php echo $parent['parent_email'] ? htmlspecialchars($parent['parent_email']) : '<span class="text-muted">Not provided</span>'; ?></div></div>
                 <div class="col-sm-6"><div class="text-muted">Courses</div><div><?php echo htmlspecialchars(implode(', ', array_column($enrols, 'course_title'))); ?></div></div>
                 <div class="col-sm-6"><div class="text-muted">Tutor</div><div><?php echo $myTutors ? htmlspecialchars(implode(', ', array_column($myTutors, 'full_name'))) : '<span class="text-muted">None yet</span>'; ?></div></div>
+                <?php if ($reg['payment_plan'] === 'monthly'): ?>
+                <div class="col-sm-6">
+                    <div class="text-muted">Fee rate</div>
+                    <div class="d-flex align-items-center gap-2">
+                        <span><?php echo !empty($reg['is_special_student']) ? 'KSh 30,000/month (special student)' : 'KSh 20,000/month (standard)'; ?></span>
+                        <form method="POST" class="d-inline" onsubmit="return confirm('<?php echo !empty($reg['is_special_student']) ? 'Revert to the standard KSh 20,000/month rate?' : 'Mark as a special student billed KSh 30,000/month?'; ?>');">
+                            <?php echo csrf_field(); ?>
+                            <input type="hidden" name="action" value="set_special_status">
+                            <input type="hidden" name="is_special_student" value="<?php echo !empty($reg['is_special_student']) ? '0' : '1'; ?>">
+                            <button class="btn btn-sm btn-outline-secondary"><?php echo !empty($reg['is_special_student']) ? 'Revert to standard' : 'Mark as special student'; ?></button>
+                        </form>
+                    </div>
+                </div>
+                <?php endif; ?>
             </div>
         </div></div>
         <div class="card mb-3"><div class="card-header fw-semibold">Payments &amp; Receipts</div>
@@ -297,6 +321,9 @@ ob_start();
                         <div class="text-muted small d-flex align-items-center gap-2">
                             <?php echo htmlspecialchars((string)$e['registration_no']); ?>
                             <button type="button" class="btn btn-link p-0 m-0 js-edit-reg-no" data-id="<?php echo (int)$e['id']; ?>" data-regno="<?php echo htmlspecialchars((string)$e['registration_no'], ENT_QUOTES); ?>" data-bs-toggle="modal" data-bs-target="#editRegNoModal" title="Edit Registration Number"><i class="fas fa-edit small text-secondary"></i></button>
+                            <?php if (($e['payment_plan'] ?? '') === 'monthly'): ?>
+                            <button type="button" class="btn btn-link p-0 m-0 js-edit-duration" data-id="<?php echo (int)$e['id']; ?>" data-months="<?php echo (int)$e['installment_count']; ?>" data-fee="<?php echo (float)$e['course_fee']; ?>" data-bs-toggle="modal" data-bs-target="#editDurationModal" title="Change duration"><i class="fas fa-calendar-days small text-secondary"></i></button>
+                            <?php endif; ?>
                         </div>
                         <?php if ($e['fee_balance_note'] && strncmp($e['fee_balance_note'], 'Transferred', 11) === 0): ?><div class="text-muted small"><?php echo htmlspecialchars($e['fee_balance_note']); ?></div><?php endif; ?></td>
                     <td class="text-end"><?php echo number_format((float)$e['paid']); ?></td>
@@ -334,6 +361,7 @@ ob_start();
             <p class="small text-muted">Resets the password and emails new sign-in details. If the email fails you are shown the password to hand over.</p>
             <form method="POST" onsubmit="return confirm('Reset the password and email new sign-in details?');"><?php echo csrf_field(); ?><input type="hidden" name="action" value="send_credentials">
                 <button class="btn btn-outline-secondary w-100"><i class="fas fa-key me-1"></i>Send credentials</button></form>
+            <a href="<?php echo url('admin/students/documents.php?id=' . $id); ?>" class="btn btn-outline-secondary w-100 mt-2"><i class="fas fa-file-export me-1"></i>Resend academic documents</a>
         </div></div>
         <div class="card border-danger mt-3"><div class="card-header fw-semibold text-danger">Delete student</div><div class="card-body">
             <p class="small text-muted mb-2">Permanently removes this student: their login, every course they are enrolled in, payments and receipts,
@@ -428,6 +456,39 @@ document.querySelectorAll('.js-edit-reg-no').forEach(function(b) {
     b.addEventListener('click', function() {
         document.getElementById('editRegId').value = b.dataset.id;
         document.getElementById('newRegNoInput').value = b.dataset.regno;
+    });
+});
+</script>
+
+<div class="modal fade" id="editDurationModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <form method="POST" class="modal-content">
+            <?php echo csrf_field(); ?>
+            <input type="hidden" name="action" value="update_duration">
+            <input type="hidden" name="dur_reg_id" id="durRegId">
+            <div class="modal-header">
+                <h5 class="modal-title">Change duration</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="small text-muted">Total fee (KSh <span id="durFeeLabel"></span>) stays the same &mdash; only the monthly amount changes.</p>
+                <div class="mb-3">
+                    <label class="form-label">Number of months</label>
+                    <input type="number" class="form-control" name="months" id="durMonthsInput" min="1" max="60" required>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary">Save changes</button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+document.querySelectorAll('.js-edit-duration').forEach(function(b) {
+    b.addEventListener('click', function() {
+        document.getElementById('durRegId').value = b.dataset.id;
+        document.getElementById('durMonthsInput').value = b.dataset.months;
+        document.getElementById('durFeeLabel').textContent = Number(b.dataset.fee).toLocaleString();
     });
 });
 </script>

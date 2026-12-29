@@ -104,6 +104,7 @@ fieldset.sst-cols{border:0;margin:0;padding:0;min-width:0;display:grid;grid-temp
 .sst-check li{display:flex;gap:14px;align-items:center;font-size:15.5px}
 .sst-check .bx{flex:0 0 26px;width:26px;height:26px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:13px;border:2px solid #e0a43a;color:transparent;background:#fff}
 .sst-check li.todo{color:var(--amber)}
+.sst-check li.opt{color:var(--mut)}
 .sst-check li.done .bx{background:var(--g);border-color:var(--g);color:#fff}
 .sst-more h4{margin-bottom:12px}
 .sst-moreb{display:flex;gap:10px;flex-wrap:wrap}
@@ -282,6 +283,9 @@ body:has(.ssc-grid) .as-body{overflow-x:visible}
 .ssa-rows{padding:0 0 10px 6px}
 .ssa-row{display:flex;align-items:center;gap:14px;padding:10px 6px;border-radius:12px;cursor:pointer;margin:0;min-height:56px}
 .ssa-row:hover{background:#f6f9f6}.ssa-row.locked{cursor:default;opacity:.85}
+.ssa-subj{padding:0 6px 10px 66px;margin-top:-6px}
+.ssa-subj label{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--mut)}
+.ssa-subj select{font-size:12.5px;padding:4px 8px;border-radius:8px;border:1px solid #e5e7eb;max-width:280px}
 .ssa-av{width:46px;height:46px;border-radius:50%;object-fit:cover;flex:0 0 46px;background:#eee}
 .ssa-av.ini{display:inline-flex;align-items:center;justify-content:center;background:#373435;color:#fff;font-weight:700;font-size:14px}
 .ssa-av.big{width:50px;height:50px;flex-basis:50px}

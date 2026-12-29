@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../../app/v1/config/paths.php';
 require_once __DIR__ . '/../../app/v1/config/db_connect.php';
 require_once __DIR__ . '/../../app/v1/helpers/functions.php';
+require_once __DIR__ . '/../../app/v1/helpers/uploads.php';
 require_once __DIR__ . '/../../app/v1/models/UserModel.php';
 
 // If already logged in as admin, redirect to admin profile
@@ -16,7 +17,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $email = trim($_POST['email']);
     $password = $_POST['password'];
 
-    if (empty($email) || empty($password)) {
+    if (!csrf_verify($_POST['csrf_token'] ?? null)) {
+        $error = 'Your session expired. Please try again.';
+    } elseif (empty($email) || empty($password)) {
         $error = 'Email and password are required';
     } else {
         $userModel = new UserModel($pdo);
@@ -88,6 +91,7 @@ $logoExists = isset($_SERVER['DOCUMENT_ROOT']) && is_file($_SERVER['DOCUMENT_ROO
         <?php endif; ?>
 
         <form method="POST" novalidate>
+            <?php echo csrf_field(); ?>
             <div class="wp-auth-field">
                 <label for="email">Email</label>
                 <input type="email" id="email" name="email" placeholder="admin@example.com"

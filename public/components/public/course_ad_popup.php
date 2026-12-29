@@ -84,21 +84,6 @@ if ($ad):
   var bounceKey = 'dazu-ad-last-bounce-' + adId;
   var BOUNCE_EVERY = 15 * 1000;
 
-  function ding() {
-    try {
-      var Ctx = window.AudioContext || window.webkitAudioContext;
-      if (!Ctx) return;
-      var ctx = new Ctx();
-      var osc = ctx.createOscillator(), gain = ctx.createGain();
-      osc.type = 'sine'; osc.frequency.setValueAtTime(880, ctx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(660, ctx.currentTime + 0.15);
-      gain.gain.setValueAtTime(0.12, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.3);
-      osc.connect(gain); gain.connect(ctx.destination);
-      osc.start(); osc.stop(ctx.currentTime + 0.32);
-      osc.onended = function(){ ctx.close(); };
-    } catch (e) {}
-  }
   var endMs = ends ? new Date(ends).getTime() : null;
   var autoOpen = wrap.getAttribute('data-autoopen') === '1';
 
@@ -121,7 +106,6 @@ if ($ad):
   function bounce() {
     if (overlay.classList.contains('show') || expired() || !bubble.classList.contains('show')) return;
     bubble.classList.remove('bounce'); void bubble.offsetWidth; bubble.classList.add('bounce');
-    ding();
     try { sessionStorage.setItem(bounceKey, String(Date.now())); } catch (e) {}
   }
   setTimeout(bounce, 2500);

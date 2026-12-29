@@ -36,16 +36,18 @@ function acc_back(string $to, ?string $ok, ?string $err = null): void
     exit();
 }
 
-/** Tab bar shared by the Accounting pages; $pending: counts to show on Requests. */
-function acc_tabs(string $on, int $pending = 0): string
+/** Tab bar shared by the Accounting pages; $pending: branch purchase + tutor share requests (Requests tab);
+ * $pendingExpenses: self-recorded expenses waiting for approval (View expenses tab). */
+function acc_tabs(string $on, int $pending = 0, int $pendingExpenses = 0): string
 {
     $tabs = ['index.php' => ['Overview', 'fa-chart-pie'], 'requests.php' => ['Requests', 'fa-inbox'], 'record.php' => ['Record expenses', 'fa-table-cells'],
              'expenses.php' => ['View expenses', 'fa-receipt'], 'expense_categories.php' => ['Categories', 'fa-tags'],
              'statement.php' => ['Statement', 'fa-file-invoice-dollar']];
+    $badges = ['requests.php' => $pending, 'expenses.php' => $pendingExpenses];
     $h = '<div class="d-flex flex-wrap gap-2 mb-3">';
     foreach ($tabs as $file => [$label, $icon]) {
         $h .= '<a href="' . $file . '" class="btn btn-sm ' . ($on === $file ? 'btn-primary' : 'btn-outline-secondary') . '"><i class="fas ' . $icon . ' me-1"></i>' . $label
-            . ($file === 'requests.php' && $pending ? ' <span class="badge bg-danger ms-1">' . $pending . '</span>' : '') . '</a>';
+            . (!empty($badges[$file]) ? ' <span class="badge bg-danger ms-1">' . $badges[$file] . '</span>' : '') . '</a>';
     }
     return $h . '</div>';
 }
@@ -55,6 +57,16 @@ function acc_pending(PDO $pdo): int
 {
     try {
         return (int) $pdo->query("SELECT (SELECT COUNT(*) FROM expense_requests WHERE status = 'pending') + (SELECT COUNT(*) FROM tutor_payroll_requests WHERE status = 'pending')")->fetchColumn();
+    } catch (Throwable $t) {
+        return 0;
+    }
+}
+
+/** Self-recorded expenses (branch admins' already-happened purchases) waiting for approval. */
+function acc_pending_expenses(PDO $pdo): int
+{
+    try {
+        return (int) $pdo->query("SELECT COUNT(*) FROM expenses WHERE status = 'pending'")->fetchColumn();
     } catch (Throwable $t) {
         return 0;
     }

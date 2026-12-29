@@ -89,7 +89,7 @@ ob_start();
 })();
 </script>
 <script src="<?php echo sst_e(url('assets/js/selfstudy-codeblocks.js')); ?>?v=2"></script>
-<script src="<?php echo sst_e(url('assets/js/selfstudy-editor.js')); ?>?v=2" defer></script>
+<script src="<?php echo sst_e(url('assets/js/selfstudy-editor.js')); ?>?v=3" defer></script>
 <?php
 $content = ob_get_clean();
 require $sst_layout;

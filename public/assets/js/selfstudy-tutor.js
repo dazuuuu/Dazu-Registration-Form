@@ -118,4 +118,34 @@
     if (cfg.hasCover) showImage(cfg.src, cfg.ow, cfg.oh, cfg.crop);
     refresh();
     dirty = false;
+
+    // Subject box: pick a Course then one of its Subjects (same list and "New subject" the assignment form uses), optional, never blocks Publish.
+    var subjCourseSel = $('#sstSubjCourse'), subjSel = $('#sstSubjSel');
+    if (subjCourseSel && subjSel) {
+        var subjAll = [].slice.call(document.querySelectorAll('#sstSubjSel option[data-course]')).map(function (o) { return o.cloneNode(true); });
+        function paintSubjects() {
+            var course = subjCourseSel.value, keep = subjSel.value;
+            [].slice.call(document.querySelectorAll('#sstSubjSel option[data-course]')).forEach(function (o) { o.remove(); });
+            subjAll.forEach(function (o) { if (o.dataset.course === course) subjSel.appendChild(o.cloneNode(true)); });
+            subjSel.value = keep; if (subjSel.value !== keep) subjSel.value = '';
+            var newBtn = $('#sstSubjNew'); if (newBtn) newBtn.disabled = !course;
+        }
+        subjCourseSel.addEventListener('change', paintSubjects); paintSubjects();
+        var newBtn = $('#sstSubjNew'), subjForm = $('#sstSubjForm'), subjErr = $('#sstSubjErr');
+        if (newBtn) newBtn.addEventListener('click', function () { subjForm.hidden = false; $('#sstSubjName').focus(); });
+        var cancelBtn = $('#sstSubjCancel');
+        if (cancelBtn) cancelBtn.addEventListener('click', function () { subjForm.hidden = true; subjErr.textContent = ''; });
+        var saveBtn = $('#sstSubjSave');
+        if (saveBtn) saveBtn.addEventListener('click', function () {
+            var fd = new FormData();
+            fd.append('csrf_token', form.querySelector('input[name="csrf_token"]').value); fd.append('action', 'create_ajax'); fd.append('course_id', subjCourseSel.value);
+            fd.append('name', $('#sstSubjName').value); fd.append('weight', $('#sstSubjWeight').value); fd.append('monthly_expected', $('#sstSubjMonthly').value);
+            fetch(cfg.subjCreateUrl, { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } }).then(function (r) { return r.json(); }).then(function (j) {
+                if (!j.ok) { subjErr.textContent = j.error || 'Could not add the subject.'; return; }
+                var o = document.createElement('option'); o.value = j.id; o.dataset.course = subjCourseSel.value; o.textContent = j.label;
+                subjAll.push(o.cloneNode(true)); subjSel.appendChild(o); subjSel.value = String(j.id);
+                $('#sstSubjName').value = ''; $('#sstSubjWeight').value = ''; subjErr.textContent = ''; subjForm.hidden = true;
+            }).catch(function () { subjErr.textContent = 'Could not add the subject. Try again.'; });
+        });
+    }
 })();

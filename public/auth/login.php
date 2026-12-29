@@ -69,7 +69,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $loginInput = trim($_POST['email'] ?? '');
     $password = $_POST['password'] ?? '';
 
-    if ($loginInput === '' || $password === '') {
+    if (!csrf_verify($_POST['csrf_token'] ?? null)) {
+        $error = 'Your session expired. Please try again.';
+    } elseif ($loginInput === '' || $password === '') {
         $error = 'Email or registration number and password are required.';
     } elseif (login_too_many_attempts($pdo, $loginInput)) {
         $error = 'Too many failed sign-in attempts. Please wait 15 minutes and try again.';
@@ -150,6 +152,7 @@ ob_start();
   <?php if ($success): ?><div class="neu-msg neu-ok"><?php echo htmlspecialchars($success); ?></div><?php endif; ?>
   <?php if ($continueUrl): ?><div class="neu-msg neu-info">Signed in as <strong><?php echo htmlspecialchars($_SESSION['email'] ?? $_SESSION['username'] ?? ''); ?></strong>. <a href="<?php echo htmlspecialchars($continueUrl); ?>">Continue</a> or sign in with another account.</div><?php endif; ?>
   <form method="POST" autocomplete="on">
+    <?php echo csrf_field(); ?>
     <label class="neu-field"><svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><input type="text" id="email" name="email" required autocomplete="username" aria-label="Email or registration number" placeholder="Email or registration number" value="<?php echo htmlspecialchars($_POST['email'] ?? ''); ?>"></label>
     <div class="neu-field"><svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg><input type="password" id="password" name="password" required autocomplete="current-password" aria-label="Password" placeholder="Password"><button type="button" class="neu-eye" aria-label="Show password" aria-pressed="false" title="Show password"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3" stroke-width="2"/><path data-slash stroke-linecap="round" stroke-width="2" d="M4 4l16 16" style="display:none"/></svg></button></div>
     <button type="submit" class="neu-btn">Login</button>

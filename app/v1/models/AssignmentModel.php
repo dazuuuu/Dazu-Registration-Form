@@ -436,6 +436,31 @@ class AssignmentModel {
         return [$added, $removed];
     }
 
+    /**
+     * Give this ALREADY-EXISTING assignment (same one, same marks/history) to one more student — e.g. one who
+     * joined the course later. Touches only this one student's recipient row: every other student already on
+     * this assignment, and their submissions/grades, are completely untouched (this never calls syncRecipients
+     * with a short list, which would soft-remove everyone else — it only ever inserts or re-activates the one
+     * row for $uid).
+     * @return array{ok:bool, error?:string}
+     */
+    public function addRecipient(int $assignmentId, int $uid, int $actor): array {
+        $st = $this->db->prepare("SELECT removed_at FROM tutor_assignment_recipients WHERE assignment_id = ? AND student_user_id = ?");
+        $st->execute([$assignmentId, $uid]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if ($row === false) {
+            $this->db->prepare("INSERT INTO tutor_assignment_recipients (assignment_id, student_user_id, added_at) VALUES (?, ?, ?)")
+                ->execute([$assignmentId, $uid, self::now()]);
+        } elseif ($row['removed_at'] !== null) {
+            $this->db->prepare("UPDATE tutor_assignment_recipients SET removed_at = NULL, added_at = ? WHERE assignment_id = ? AND student_user_id = ?")
+                ->execute([self::now(), $assignmentId, $uid]);
+        } else {
+            return ['ok' => false, 'error' => 'This student already has this assignment.'];
+        }
+        $this->log($assignmentId, $actor, $uid, 'recipients', ['added' => [$uid]]);
+        return ['ok' => true];
+    }
+
     /** Publish a draft. Returns recipient ids not yet notified (each student is emailed once per assignment). */
     public function publish(int $id, int $actor): array {
         $this->db->prepare("UPDATE tutor_assignments SET status = 'published', published_at = COALESCE(published_at, ?) WHERE id = ? AND status = 'draft'")

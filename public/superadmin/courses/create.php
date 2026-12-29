@@ -201,6 +201,7 @@ ob_start();
                         <option value="">Automatic (under 18 months = Certificate, otherwise Diploma)</option>
                         <option value="certificate" <?php echo ($old['qualification'] ?? '') === 'certificate' ? 'selected' : ''; ?>>Certificate</option>
                         <option value="diploma" <?php echo ($old['qualification'] ?? '') === 'diploma' ? 'selected' : ''; ?>>Diploma</option>
+                        <option value="short_course" <?php echo ($old['qualification'] ?? '') === 'short_course' ? 'selected' : ''; ?>>Short skills</option>
                     </select>
                 </div>
 

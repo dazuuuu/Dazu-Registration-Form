@@ -8,6 +8,20 @@ require_once __DIR__ . '/../models/CourseModel.php';
 
 if (!function_exists('bkp_installed')) {
 
+    function bkp_callback_url(array $cfg, string $path): string
+    {
+        $secret = (string) ($cfg['callback_secret'] ?? '');
+        if ($secret === '') return course_share_absolute_url($path);
+
+        // Never send a shared key to a host supplied by the incoming request.
+        $origin = parse_url((string) ($cfg['callback_url'] ?? ''));
+        if (($origin['scheme'] ?? '') !== 'https' || empty($origin['host'])) {
+            throw new RuntimeException('An HTTPS M-Pesa callback host is required.');
+        }
+        $port = isset($origin['port']) ? ':' . $origin['port'] : '';
+        return 'https://' . $origin['host'] . $port . '/' . ltrim($path, '/') . '?key=' . rawurlencode($secret);
+    }
+
     function bkp_installed(PDO $db): bool
     {
         static $ok = null;
@@ -58,16 +72,17 @@ if (!function_exists('bkp_installed')) {
 
         $payerPhone = trim((string) ($in['pay_phone'] ?? $in['phone'] ?? ''));
         $cfg = require __DIR__ . '/../config/mpesa.php';
-        // Booking payments are confirmed by THIS endpoint, never the store's checkout callback — build our own
-        // callback URL from the current request's own domain so it can never point at the wrong handler (or a
-        // stale local tunnel address left in config/mpesa.php's shared callback_url, meant for the store).
-        require_once __DIR__ . '/../helpers/course_share.php';
-        $cfg['callback_url'] = course_share_absolute_url(url('api/intake/stk_callback.php'));
+        try {
+            $cfg['callback_url'] = bkp_callback_url($cfg, url('api/intake/stk_callback.php'));
+        } catch (RuntimeException $e) {
+            error_log('[booking stk] ' . $e->getMessage());
+            return ['ok' => false, 'error' => 'M-Pesa is unavailable right now. Please contact the office.'];
+        }
         $mpesa = new MpesaService($cfg);
         $norm = $mpesa->normalizePhone($payerPhone);
         if (!$norm) return ['ok' => false, 'error' => 'Enter a valid Safaricom number for the M-Pesa prompt, for example 0712 345 678.'];
 
-        $amount = (float) en_cfg($db)['booking_fee'];
+        $amount = en_booking_fee_for_course($db, $courseId);
         try {
             $resp = $mpesa->stkPush($norm, (int) round($amount), 'BK' . $courseId, 'Booking fee');
         } catch (Throwable $e) {

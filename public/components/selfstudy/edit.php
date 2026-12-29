@@ -17,23 +17,38 @@ $canEdit = $c ? $c['can_edit'] : true;
 $isAdmin = $viewer['role'] === 'admin';
 $check = $c ? sst_checklist($db, $id) : [
     ['key' => 'image', 'label' => 'Course image', 'done' => false], ['key' => 'text', 'label' => 'Title and description', 'done' => false], ['key' => 'level', 'label' => 'Level chosen', 'done' => true],
-    ['key' => 'content', 'label' => 'At least 1 module with a topic', 'done' => false], ['key' => 'quizzes', 'label' => 'Enough questions for every module quiz', 'done' => false], ['key' => 'exams', 'label' => 'Checkpoint and Final exam questions', 'done' => false], ['key' => 'who', 'label' => 'Choose who sees it', 'done' => false]];
-$ready = !array_filter($check, fn($i) => !$i['done']);
+    ['key' => 'content', 'label' => 'At least 1 module with a topic', 'done' => false], ['key' => 'quizzes', 'label' => 'Enough questions for every module quiz', 'done' => false], ['key' => 'exams', 'label' => 'Checkpoint and Final exam questions', 'done' => false], ['key' => 'who', 'label' => 'Choose who sees it', 'done' => false],
+    ['key' => 'subject', 'label' => 'Subject chosen (optional, for the transcript)', 'done' => false, 'optional' => true]];
+$ready = !array_filter($check, fn($i) => !$i['done'] && empty($i['optional']));
 $hasProgress = $c ? sst_has_progress($db, $id) : false;
 $tutor = $c ? (ss2_rows($db, "SELECT COALESCE(NULLIF(TRIM(CONCAT(COALESCE(up.first_name, ''), ' ', COALESCE(up.last_name, ''))), ''), u.username) AS n FROM tutors t JOIN users u ON u.id = t.user_id LEFT JOIN user_profiles up ON up.user_id = u.id WHERE t.id = ?", [(int) $c['owner_tutor_id']])[0]['n'] ?? 'Your tutor') : $viewer['name'];
 $d = [
     'title' => $c['title'] ?? '', 'short_description' => $c['short_description'] ?? '', 'level' => $c['level'] ?? 'beginner',
     'checkpoint_minutes' => (int) ($c['checkpoint_minutes'] ?? 45), 'final_minutes' => (int) ($c['final_minutes'] ?? 60),
+    'subject_id' => (int) ($c['subject_id'] ?? 0),
+    'quiz_questions' => (int) ($c['quiz_questions'] ?? 12), 'checkpoint_questions' => (int) ($c['checkpoint_questions'] ?? 30), 'final_questions' => (int) ($c['final_questions'] ?? 40),
 ];
 if (!empty($_SESSION['sst_form']) && (int) ($_SESSION['sst_form']['id'] ?? 0) === $id) { $d = array_merge($d, $_SESSION['sst_form']['data']); unset($_SESSION['sst_form']); }   // what was typed before a refused save
+
+// Subject (optional): the tutor's own courses and subjects, same list the "New assignment" Subject box uses.
+$tutorId = (int) ($viewer['tutor_id'] ?? 0);
+$courses = $tutorId ? sst_tutor_courses($db, $tutorId) : [];
+$subjectsByCourse = [];
+foreach ($courses as $cid => $ct) foreach (subj_list($db, (int) $cid, $tutorId) as $sj) $subjectsByCourse[(int) $cid][] = $sj;
+$curSubject = null; $curSubjectCourseId = 0;
+if ($d['subject_id']) {
+    $curSubject = ss2_rows($db, 'SELECT * FROM course_subjects WHERE id = ?', [$d['subject_id']])[0] ?? null;
+    if ($curSubject) $curSubjectCourseId = (int) $curSubject['course_id'];
+}
 $hasCover = $c && !empty($c['cover_original']);
 $mods = $c ? (int) ss2_rows($db, 'SELECT COUNT(*) AS n FROM self_study_modules WHERE course_id = ?', [$id])[0]['n'] : 0;
 $crop = $hasCover && $c['crop_w'] !== null ? ['x' => (int) $c['crop_x'], 'y' => (int) $c['crop_y'], 'w' => (int) $c['crop_w']] : null;
 $cropMsg = $hasCover && $c['crop_w'] !== null ? sst_cover_msg((int) $c['crop_w'], (int) $c['crop_h']) : '';
 $page_title = $c ? 'Edit: ' . $c['title'] : 'New self-study course';
-$extra_css = '<link rel="stylesheet" href="' . sst_e(url('assets/css/selfstudy-tutor.css')) . '?v=1">';
+$extra_css = '<link rel="stylesheet" href="' . sst_e(url('assets/css/selfstudy-tutor.css')) . '?v=2">';
 $cfg = ['hasCover' => $hasCover, 'src' => $hasCover ? url($c['cover_original']) : '', 'ow' => (int) ($c['cover_orig_w'] ?? 0), 'oh' => (int) ($c['cover_orig_h'] ?? 0), 'crop' => $crop,
-        'min' => SST_COVER_MIN_WIDTH, 'maxBytes' => SST_COVER_MAX_BYTES, 'readonly' => !$canEdit, 'mods' => $mods, 'tutor' => $tutor, 'levels' => array_map(fn($k) => $k, SS_LEVELS)];
+        'min' => SST_COVER_MIN_WIDTH, 'maxBytes' => SST_COVER_MAX_BYTES, 'readonly' => !$canEdit, 'mods' => $mods, 'tutor' => $tutor, 'levels' => array_map(fn($k) => $k, SS_LEVELS),
+        'subjCreateUrl' => url('tutor/assignments/subjects.php')];
 $act = fn(string $do) => '<form method="post" action="' . sst_e($sst_base . 'action.php') . '" id="f_' . $do . '">' . csrf_field() . '<input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="do" value="' . $do . '"></form>';
 ob_start();
 ?>
@@ -80,6 +95,37 @@ ob_start();
         </div>
     </section>
 
+    <section class="sst-card" id="sstSubjCard">
+        <h4>Subject</h4>
+        <?php if ($canEdit && $tutorId): ?>
+        <p class="sst-hint">Optional. Link this course to one of your subjects so its module quizzes, Checkpoint Exam and Final Exam count toward that subject's mark on the transcript — the same way assignments already do. A course with no subject chosen counts toward nothing.</p>
+        <label class="sst-l" for="sstSubjCourse">Course</label>
+        <select class="sst-in" id="sstSubjCourse">
+            <option value="">No course</option>
+            <?php foreach ($courses as $cid => $ct): ?><option value="<?php echo (int) $cid; ?>"<?php echo (int) $cid === $curSubjectCourseId ? ' selected' : ''; ?>><?php echo sst_e($ct); ?></option><?php endforeach; ?>
+        </select>
+        <label class="sst-l" for="sstSubjSel">Subject</label>
+        <select class="sst-in" id="sstSubjSel" name="subject_id">
+            <option value="">No subject</option>
+            <?php foreach ($subjectsByCourse as $cid => $list): foreach ($list as $sj): ?><option value="<?php echo (int) $sj['id']; ?>" data-course="<?php echo (int) $cid; ?>"<?php echo (int) $sj['id'] === $d['subject_id'] ? ' selected' : ''; ?>><?php echo sst_e(subj_label($sj) . ((int) $sj['is_active'] ? '' : ' - inactive')); ?></option><?php endforeach; endforeach; ?>
+        </select>
+        <button type="button" class="sst-btn" id="sstSubjNew" style="margin-top:8px"><i class="fas fa-plus"></i> New subject</button>
+        <div class="sst-card" id="sstSubjForm" hidden style="margin-top:10px">
+            <label class="sst-l" for="sstSubjName">Name</label>
+            <input class="sst-in" id="sstSubjName" maxlength="120" placeholder="e.g. Python Programming">
+            <div class="sst-two">
+                <div><label class="sst-l" for="sstSubjWeight">Weight</label><input class="sst-in" id="sstSubjWeight" type="number" step="0.5" min="0.5" max="100" placeholder="default"></div>
+                <div><label class="sst-l" for="sstSubjMonthly">Monthly projects</label><input class="sst-in" id="sstSubjMonthly" type="number" min="1" max="12" value="1"></div>
+            </div>
+            <div style="margin-top:8px"><button type="button" class="sst-btn" id="sstSubjSave">Add subject</button> <button type="button" class="sst-btn" id="sstSubjCancel">Cancel</button> <span class="sst-err" id="sstSubjErr"></span></div>
+        </div>
+        <?php elseif ($curSubject): ?>
+        <p class="sst-hint"><?php echo sst_e(subj_label($curSubject)); ?> — its module quizzes, Checkpoint Exam and Final Exam count toward this subject's mark on the transcript.</p>
+        <?php else: ?>
+        <p class="sst-hint">No subject chosen. This course counts toward nothing on the transcript.</p>
+        <?php endif; ?>
+    </section>
+
     <section class="sst-card">
         <h4>Exam time limits (you choose for this course)</h4>
         <div class="sst-two">
@@ -87,6 +133,18 @@ ob_start();
             <div><label class="sst-l" for="sstFin">Final Exam</label><select class="sst-in" id="sstFin" name="final_minutes"><?php foreach (SST_MINUTES as $m) echo '<option value="' . $m . '"' . ($d['final_minutes'] === $m ? ' selected' : '') . '>' . $m . ' minutes</option>'; ?></select></div>
         </div>
         <p class="sst-hint">Fixed rules for every course: module quizzes pass at 50% (3 tries a week). Exams pass at 70% (2 tries a day, 10 a month). A tutor can reset a student twice a month for quizzes and twice a month for exams.</p>
+    </section>
+
+    <section class="sst-card">
+        <h4>Questions per attempt (you choose for this course)</h4>
+        <p class="sst-hint">Exactly this many questions are drawn at random each time a student takes it — no limit, set any number you like. You need at least this many questions saved in that bank (Questions tab) first, or it stays "being updated" until you add enough.</p>
+        <div class="sst-two">
+            <div><label class="sst-l" for="sstQQ">Each module quiz</label><input class="sst-in" type="number" min="1" max="500" id="sstQQ" name="quiz_questions" value="<?php echo (int) $d['quiz_questions']; ?>"></div>
+            <div><label class="sst-l" for="sstCQ">Checkpoint Exam</label><input class="sst-in" type="number" min="1" max="500" id="sstCQ" name="checkpoint_questions" value="<?php echo (int) $d['checkpoint_questions']; ?>"></div>
+        </div>
+        <div class="sst-two">
+            <div><label class="sst-l" for="sstFQ">Final Exam</label><input class="sst-in" type="number" min="1" max="500" id="sstFQ" name="final_questions" value="<?php echo (int) $d['final_questions']; ?>"></div>
+        </div>
     </section>
 </div>
 
@@ -110,7 +168,7 @@ ob_start();
     <section class="sst-card">
         <h4>Before you publish</h4>
         <ul class="sst-check" id="sstCheck">
-            <?php foreach ($check as $i): ?><li data-k="<?php echo sst_e($i['key']); ?>" class="<?php echo $i['done'] ? 'done' : 'todo'; ?>"><span class="bx"><i class="fas fa-check"></i></span><span><?php echo sst_e($i['label']); ?><small class="sr-only"><?php echo $i['done'] ? ' (done)' : ' (not done yet)'; ?></small></span></li><?php endforeach; ?>
+            <?php foreach ($check as $i): ?><li data-k="<?php echo sst_e($i['key']); ?>" class="<?php echo $i['done'] ? 'done' : (empty($i['optional']) ? 'todo' : 'opt'); ?>"><span class="bx"><i class="fas fa-check"></i></span><span><?php echo sst_e($i['label']); ?><small class="sr-only"><?php echo $i['done'] ? ' (done)' : ' (not done yet)'; ?></small></span></li><?php endforeach; ?>
         </ul>
         <p class="sst-hint" id="sstPubHint"><?php echo $ready ? 'Everything is ready. Press Publish.' : 'Publish switches on when every item above is ticked. The server checks them again when you press it.'; ?></p>
     </section>
@@ -143,7 +201,7 @@ ob_start();
 <?php endif; ?>
 </div>
 <script type="application/json" id="sstCfg"><?php echo json_encode($cfg, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES); ?></script>
-<script src="<?php echo sst_e(url('assets/js/selfstudy-tutor.js')); ?>?v=1" defer></script>
+<script src="<?php echo sst_e(url('assets/js/selfstudy-tutor.js')); ?>?v=2" defer></script>
 <?php
 $content = ob_get_clean();
 require $sst_layout;

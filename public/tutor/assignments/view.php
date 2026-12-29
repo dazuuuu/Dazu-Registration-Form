@@ -42,6 +42,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         asg_back($self, $sent ? 'Nudge sent to ' . $sent . ' student' . ($sent === 1 ? '' : 's') . '.' . ($skipped ? ' ' . $skipped . ' already nudged in the last 6 hours.' : '') : null,
             $sent ? null : 'Nobody to nudge. Students can be nudged once every 6 hours.');
     }
+    if ($action === 'add_recipient') {
+        $newUid = (int) ($_POST['new_student'] ?? 0);
+        if (!$newUid || !$am->isTutorStudent($tutorId, $newUid)) asg_back($self, null, 'Choose one of your students.');
+        $r = $am->addRecipient($id, $newUid, $me);
+        if ($r['ok']) {
+            (new AssignmentNotifier($pdo, $am))->published($am->get($id), [$newUid]);
+            asg_back($self, 'Given to ' . $am->student($newUid)['full_name'] . '. Nobody else\'s work or marks on this assignment were changed.');
+        }
+        asg_back($self, null, $r['error']);
+    }
     $uid = (int) ($_POST['student'] ?? 0);
     if (!in_array($uid, $am->recipientIds($id), true) || !$am->isTutorStudent($tutorId, $uid)) asg_back($self, null, 'That student is not on this assignment.');
     $notifier = new AssignmentNotifier($pdo, $am);
@@ -101,6 +111,12 @@ $requests = [];
 foreach ($am->requests($tutorId, 'pending', $id) as $q) $requests[(int) $q['student_user_id']] = $q;
 $num = $am->number($a);
 $page_title = AssignmentModel::noun($a['kind'] ?? 'daily') . ' ' . $num;
+// Students of this course who don't already have this assignment — e.g. someone who joined later. Giving it
+// to them never touches anyone else's submission or marks on this same assignment.
+$candidates = array_diff_key($am->tutorStudents($tutorId), $rows);
+$candidatesByCourse = [];
+foreach ($candidates as $cuid => $cs) $candidatesByCourse[$cs['course_title'] ?: 'No course'][$cuid] = $cs;
+uksort($candidatesByCourse, 'strcasecmp');
 $subjCard = subj_card($pdo, $a, array_keys($rows));
 $defaultUnlock = AssignmentModel::localInput(gmdate('Y-m-d H:i:s', time() + 48 * 3600));
 ob_start();
@@ -134,11 +150,29 @@ ob_start();
     </div>
 </div>
 
+<?php if ($candidates): ?>
+<div class="card-tutor p-3 mb-3">
+    <h6 class="fw-bold mb-1">Give this assignment to another student</h6>
+    <p class="small text-muted mb-2">For a student who joined the course later, or any other of your students — even from a different course. It's the exact same assignment with its own history — nobody else's work or marks on it are affected.</p>
+    <form method="POST" class="d-flex flex-wrap gap-2 align-items-center"><?php echo csrf_field(); ?><input type="hidden" name="action" value="add_recipient">
+        <select name="new_student" class="form-select form-select-sm flex-grow-1" style="min-width:200px;max-width:320px" required>
+            <option value="">Choose a student…</option>
+            <?php foreach ($candidatesByCourse as $courseTitle => $group): ?>
+            <optgroup label="<?php echo asg_e($courseTitle); ?>">
+                <?php foreach ($group as $cuid => $cs): ?><option value="<?php echo (int) $cuid; ?>"><?php echo asg_e($cs['full_name']); ?> <?php echo asg_e($cs['registration_no'] ?? ''); ?></option><?php endforeach; ?>
+            </optgroup>
+            <?php endforeach; ?>
+        </select>
+        <button class="btn btn-sm btn-brand"><i class="fas fa-user-plus me-1"></i>Give assignment</button>
+    </form>
+</div>
+<?php endif; ?>
+
 <?php if ($subjCard): $sj = $subjCard['subject']; ?>
 <div class="card-tutor p-3 mb-3" id="subjectCard">
     <div class="d-flex flex-wrap justify-content-between gap-2 align-items-start">
         <div><h6 class="fw-bold mb-0"><?php echo asg_e($sj['name']); ?> now</h6>
-            <div class="small text-muted">Subject mark is worked out by itself from released marks. <?php echo (int) $subjCard['assignments']; ?> assignment<?php echo $subjCard['assignments'] === 1 ? '' : 's'; ?> and <?php echo (int) $subjCard['monthly']; ?> of <?php echo (int) $sj['monthly_expected']; ?> monthly project<?php echo (int) $sj['monthly_expected'] === 1 ? '' : 's'; ?> set.</div></div>
+            <div class="small text-muted">Subject mark is worked out by itself from released marks. <?php echo (int) $subjCard['assignments']; ?> assignment<?php echo $subjCard['assignments'] === 1 ? '' : 's'; ?> and <?php echo (int) $subjCard['monthly']; ?> of <?php echo (int) $sj['monthly_expected']; ?> monthly project<?php echo (int) $sj['monthly_expected'] === 1 ? '' : 's'; ?> set<?php if (!empty($subjCard['quizzes']) || !empty($subjCard['exams'])): ?>, plus <?php echo (int) $subjCard['quizzes']; ?> Self-study quiz<?php echo (int) $subjCard['quizzes'] === 1 ? '' : 'zes'; ?> and <?php echo (int) $subjCard['exams']; ?> exam<?php echo (int) $subjCard['exams'] === 1 ? '' : 's'; ?> from its Self-study course<?php endif; ?>.</div></div>
         <a href="subjects.php?course=<?php echo (int) $sj['course_id']; ?>" class="btn btn-outline-secondary btn-sm">Subjects</a>
     </div>
     <?php if ($subjCard['students']): ?>
@@ -146,7 +180,7 @@ ob_start();
         <thead><tr><th>Student</th><th>Marked</th><th>Subject mark</th><th>Status</th></tr></thead><tbody>
         <?php foreach ($subjCard['students'] as $suid => $m): ?><tr>
             <td class="small"><?php echo asg_e($rows[$suid]['student']['full_name'] ?? ''); ?></td>
-            <td class="small"><?php echo (int) $m['assignments_marked']; ?> assignment<?php echo $m['assignments_marked'] === 1 ? '' : 's'; ?>, <?php echo (int) $m['monthly_marked']; ?> of <?php echo (int) $m['monthly_expected']; ?> monthly</td>
+            <td class="small"><?php echo (int) $m['assignments_marked']; ?> assignment<?php echo $m['assignments_marked'] === 1 ? '' : 's'; ?>, <?php echo (int) $m['monthly_marked']; ?> of <?php echo (int) $m['monthly_expected']; ?> monthly<?php if (!empty($m['quizzes_total']) || !empty($m['exams_total'])): ?>, <?php echo (int) $m['quizzes_marked']; ?>/<?php echo (int) $m['quizzes_total']; ?> quiz<?php echo (int) $m['quizzes_total'] === 1 ? '' : 'zes'; ?>, <?php echo (int) $m['exams_marked']; ?>/<?php echo (int) $m['exams_total']; ?> exam<?php echo (int) $m['exams_total'] === 1 ? '' : 's'; ?><?php endif; ?></td>
             <td class="small fw-semibold"><?php echo asg_e($m['display']); ?><?php echo $m['word'] ? ' · ' . asg_e($m['word']) : ''; ?></td>
             <td><span class="badge <?php echo $m['status'] === 'Final' ? 'bg-success' : ($m['status'] === 'In progress' ? 'bg-warning text-dark' : 'bg-secondary'); ?>"><?php echo asg_e($m['status']); ?></span></td></tr><?php endforeach; ?>
         </tbody></table></div>

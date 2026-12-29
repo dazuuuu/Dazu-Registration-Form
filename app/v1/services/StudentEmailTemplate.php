@@ -243,6 +243,22 @@ class StudentEmailTemplate {
                     ),
                 ];
 
+            case 'documents_resent':
+                $name = trim((string) ($data['full_name'] ?? $data['name'] ?? 'Student'));
+                $labels = (array) ($data['document_labels'] ?? []);
+                $list = $labels ? '<ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.7;color:#334155;">'
+                    . implode('', array_map(fn($l) => '<li>' . self::e($l) . '</li>', $labels)) . '</ul>' : '';
+                return [
+                    'Your Academic Documents — Dazu Training Institute',
+                    self::layout(
+                        'Your Academic Documents',
+                        '<p style="font-size:15px;margin:0 0 12px;font-weight:700;color:#0f172a;">Dear ' . self::e($name) . ',</p>'
+                        . '<p style="font-size:13.5px;line-height:1.6;color:#334155;margin:0 0 16px;">As requested, please find attached the following document(s):</p>'
+                        . $list
+                        . '<p style="font-size:13px;line-height:1.6;color:#334155;margin:16px 0 0;">If you have any questions about these documents, please contact our office.</p>'
+                    ),
+                ];
+
             default:
                 return ['Notification — Dazu Training Institute', self::layout('Notification', '<p>You have a new notification from Dazu Training Institute.</p>')];
         }

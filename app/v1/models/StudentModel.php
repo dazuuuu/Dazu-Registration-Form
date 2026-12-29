@@ -2,6 +2,8 @@
 // app/models/StudentModel.php
 namespace Models;
 
+require_once __DIR__ . '/../helpers/course_fee_structure.php';
+
 class StudentModel {
     private $db;
 
@@ -67,11 +69,11 @@ class StudentModel {
     }
 
     /**
-     * Compute total amount owed (registration fee + course fee).
+     * Compute total amount owed for the course. Registration fee is a separate, one-time
+     * charge and is never counted toward this (or any) course-fee balance.
      */
     public function totalOwed(array $reg): float {
-        $regFee = $reg['registration_fee_waived'] ? 0 : (float) $reg['registration_fee'];
-        return $regFee + (float) $reg['course_fee'];
+        return (float) $reg['course_fee'];
     }
 
     /**
@@ -104,11 +106,11 @@ class StudentModel {
         $stmt->execute([':due' => $due, ':id' => $registrationId]);
     }
 
-    public function lockPortal(int $registrationId): void {
+    public function lockPortal(int $registrationId, ?string $reason = null): void {
         $stmt = $this->db->prepare(
-            "UPDATE registrations SET portal_locked = 1, portal_locked_at = NOW() WHERE id = :id"
+            "UPDATE registrations SET portal_locked = 1, portal_locked_at = NOW(), fee_coverage_locked_reason = :reason WHERE id = :id"
         );
-        $stmt->execute([':id' => $registrationId]);
+        $stmt->execute([':reason' => $reason, ':id' => $registrationId]);
 
         $reg = $this->getById($registrationId);
         if ($reg && $reg['user_id']) {
@@ -119,7 +121,7 @@ class StudentModel {
 
     public function unlockPortal(int $registrationId): void {
         $stmt = $this->db->prepare(
-            "UPDATE registrations SET portal_locked = 0, portal_locked_at = NULL WHERE id = :id"
+            "UPDATE registrations SET portal_locked = 0, portal_locked_at = NULL, fee_coverage_locked_reason = NULL WHERE id = :id"
         );
         $stmt->execute([':id' => $registrationId]);
 
@@ -145,10 +147,15 @@ class StudentModel {
     }
 
     /**
-     * Auto-lock portal when payment is overdue (monthly = 1 month, 3months = 3 months).
+     * Auto-lock portal when payment is overdue. Monthly-plan students are checked by amount paid
+     * (see recomputeMonthlyCoverage); full/3-month plans keep the original date/installment check.
      * Returns true if portal was just locked.
      */
     public function ensurePortalStatus(array $reg): bool {
+        if ($reg['payment_plan'] === 'monthly') {
+            return $this->recomputeMonthlyCoverage((int) $reg['id'], $reg);
+        }
+
         if ($reg['payment_plan'] === 'full') {
             return false;
         }
@@ -172,6 +179,41 @@ class StudentModel {
         }
 
         $this->lockPortal((int) $reg['id']);
+        return true;
+    }
+
+    /**
+     * Amount-based coverage for monthly-plan students: total approved payments divided by the
+     * student's monthly rate gives how many months are covered from their approval date
+     * (reviewed_at) onward. Any amount beyond a whole month simply isn't a covered month yet, so it
+     * carries forward for free the moment enough more is paid — no separate ledger needed.
+     * Returns true if this call just locked the portal (false if unlocked, already current, or n/a).
+     */
+    public function recomputeMonthlyCoverage(int $registrationId, ?array $reg = null): bool {
+        $reg = $reg ?? $this->getById($registrationId);
+        if (!$reg || $reg['payment_plan'] !== 'monthly' || empty($reg['reviewed_at'])) {
+            return false;
+        }
+
+        $paymentModel = new PaymentModel($this->db);
+        $totalPaid = $paymentModel->getTotalApproved($registrationId);
+        $monthlyFee = student_monthly_fee($reg);
+        $monthsCovered = $monthlyFee > 0 ? (int) floor($totalPaid / $monthlyFee) : 0;
+
+        $coveredThrough = (new \DateTime($reg['reviewed_at']))->modify("+{$monthsCovered} months");
+        $current = $coveredThrough >= new \DateTime('today');
+
+        if ($current) {
+            if (!empty($reg['portal_locked']) && ($reg['fee_coverage_locked_reason'] ?? null) === 'arrears') {
+                $this->unlockPortal($registrationId);
+            }
+            return false;
+        }
+
+        if (!empty($reg['portal_locked'])) {
+            return false;
+        }
+        $this->lockPortal($registrationId, 'arrears');
         return true;
     }
 

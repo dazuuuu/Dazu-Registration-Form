@@ -25,9 +25,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'looku
         $error = 'Too many tries. Please wait a few minutes and try again.';
     } else {
         $_SESSION['en_lookups'][] = time();
-        $found = en_by_ref_email($pdo, (string) ($_POST['reference'] ?? ''), (string) ($_POST['email'] ?? ''));
+        $found = en_by_ref($pdo, (string) ($_POST['reference'] ?? ''));
         if ($found && !empty($found['token_salt'])) { header('Location: ' . url('intake/manage.php?b=' . en_token($found))); exit; }
-        $error = 'We could not find that booking. Check the booking number and the email you booked with.';
+        $error = 'We could not find that booking. Check the booking number.';
     }
 } elseif (!empty($_GET['b'])) {
     $b = en_by_token($pdo, (string) $_GET['b']);
@@ -79,10 +79,9 @@ ob_start();
     <?php if ($error): ?><div class="bn-err" style="margin-bottom:16px"><?php echo en_e($error); ?></div><?php endif; ?>
     <?php if (!$b): ?>
       <h1 class="text-2xl font-extrabold text-slate-900">Check my booking</h1>
-      <p class="text-sm text-slate-600 mt-1">Enter your booking number and the email you booked with. You can also use the link in your emails.</p>
+      <p class="text-sm text-slate-600 mt-1">Enter your booking number. You can also use the link in your emails.</p>
       <form method="POST" class="mt-5 space-y-4"><?php echo csrf_field(); ?><input type="hidden" name="action" value="lookup">
         <div><label class="<?php echo $label; ?>" for="rf">Booking number</label><input id="rf" name="reference" required maxlength="20" placeholder="BK-XXXXXX" class="<?php echo $field; ?> uppercase" value="<?php echo en_e($_POST['reference'] ?? ''); ?>"></div>
-        <div><label class="<?php echo $label; ?>" for="em">Email</label><input id="em" type="email" name="email" required maxlength="150" class="<?php echo $field; ?>" value="<?php echo en_e($_POST['email'] ?? ''); ?>"></div>
         <button class="<?php echo $btn; ?>">Check my booking</button>
       </form>
     <?php else:
@@ -91,8 +90,9 @@ ob_start();
       $state = en_state($pdo, (int) $b['course_id']);
       $moves = array_values(array_filter($state['bookable'], fn($o) => (int) $o['id'] !== (int) $b['opening_id']));
       $cfg = en_cfg($pdo);
+      $cfg['booking_fee'] = en_booking_fee_for_course($pdo, (int) $b['course_id']);
       $courseUrl = url('courses/view.php?id=' . (int) $b['course_id']);
-      $statusText = ['confirmed' => !empty($b['hold_until']) ? 'Confirmed: your seat is held until ' . en_when($b['hold_until']) : 'Confirmed', 'payment_received' => 'Payment code received: waiting for us to confirm',
+      $statusText = ['confirmed' => !empty($b['hold_until']) ? 'Confirmed: slot booked, held until ' . en_when($b['hold_until']) : 'Confirmed: slot booked', 'payment_received' => 'Pending: waiting for approval',
                      'waiting' => !empty($b['offered_at']) ? 'A slot is offered: pay the booking fee to keep it' : 'On the waiting list', 'converted' => 'Converted: you are enrolled', 'expired' => 'Expired: your seat was released',
                      'cancelled' => 'Cancelled'][$st] ?? $st;
       $tone = ['confirmed' => '#44A024', 'payment_received' => '#b7791f', 'waiting' => '#373435', 'converted' => '#2f7a14', 'expired' => '#6b7280', 'cancelled' => '#b42318'][$st] ?? '#373435';

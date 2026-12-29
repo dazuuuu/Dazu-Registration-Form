@@ -86,20 +86,22 @@ function mail_settings_decrypt(string $stored): ?string
     return $plain === false ? null : $plain;
 }
 
-/** Saved values (password decrypted). Cached per request; call mail_settings_reset() after saving. */
-function mail_settings_read(): array
+/** Extra named mailboxes, on top of the default/general one. Each namespaces its site_settings
+ *  keys as mail_{profile}_host etc. instead of the plain mail_host etc. the default profile uses. */
+const MAIL_PROFILES = ['admissions', 'finance', 'admin_docs'];
+
+/** Saved values (password decrypted) for one mailbox profile ('default' = the general mailbox). */
+function mail_settings_read(string $profile = 'default'): array
 {
-    static $cache = null;
-    if (func_num_args() === 0 && $cache !== null) {
-        return $cache;
-    }
+    $prefix = $profile === 'default' ? 'mail_' : ('mail_' . $profile . '_');
     $out = [];
     $pdo = mail_settings_pdo();
     if ($pdo) {
         try {
-            $stmt = $pdo->query("SELECT setting_key, setting_value FROM site_settings WHERE setting_key LIKE 'mail\\_%'");
+            $stmt = $pdo->prepare("SELECT setting_key, setting_value FROM site_settings WHERE setting_key LIKE ?");
+            $stmt->execute([str_replace('_', '\\_', $prefix) . '%']);
             foreach ($stmt->fetchAll(PDO::FETCH_KEY_PAIR) as $k => $v) {
-                $field = substr((string) $k, 5);
+                $field = substr((string) $k, strlen($prefix));
                 if (in_array($field, MAIL_SETTING_FIELDS, true) && $v !== null && $v !== '') {
                     $out[$field] = $field === 'password' ? mail_settings_decrypt((string) $v) : (string) $v;
                     if ($out[$field] === null) {
@@ -112,13 +114,56 @@ function mail_settings_read(): array
             $out = [];
         }
     }
-    $cache = $out;
     return $out;
 }
 
-function mail_settings_reset(): void
+function mail_settings_reset(string $profile = 'default'): void
 {
-    mail_settings_read(true);   // any argument bypasses the cache and refills it
+    // No in-request cache to invalidate — mail_settings_read() re-queries every call.
+}
+
+/** The effective SMTP config for a named mailbox profile (admissions/finance/admin_docs), merged
+ *  over the general mailbox's config/mail.php defaults. If the profile isn't saved or isn't
+ *  enabled, this falls back to the default/general mailbox entirely, so nothing breaks until the
+ *  admin actually configures that profile. */
+function mail_cfg_for(string $profile): array
+{
+    $defaultCfg = require __DIR__ . '/../config/mail.php';
+    $isUserProfile = strncmp($profile, 'user_', 5) === 0;
+    if ($profile === 'default' || (!$isUserProfile && !in_array($profile, MAIL_PROFILES, true))) {
+        return $defaultCfg;
+    }
+    $saved = mail_settings_read($profile);
+    if (empty($saved) || ($saved['enabled'] ?? '0') !== '1') {
+        return $defaultCfg;
+    }
+    $cfg = $defaultCfg;
+    foreach (['host', 'encryption', 'username', 'password', 'from_email', 'from_name'] as $f) {
+        if (isset($saved[$f]) && $saved[$f] !== '') {
+            $cfg[$f] = $saved[$f];
+        }
+    }
+    if (isset($saved['port']) && (int) $saved['port'] > 0) {
+        $cfg['port'] = (int) $saved['port'];
+    }
+    $cfg['enabled'] = true;
+    if (($cfg['encryption'] ?? '') === 'none') {
+        $cfg['encryption'] = '';
+    }
+    return $cfg;
+}
+
+/** The mail_settings profile string for one staff member's personal mailbox. */
+function mail_profile_for_user(int $userId): string
+{
+    return 'user_' . $userId;
+}
+
+/** The effective SMTP config for one staff member's personal mailbox, falling back to the
+ *  general mailbox if that person hasn't configured one (or disabled it). */
+function mail_cfg_for_user(int $userId): array
+{
+    return mail_cfg_for(mail_profile_for_user($userId));
 }
 
 /** Called by config/mail.php: saved values win over the defaults. */
@@ -147,8 +192,9 @@ function mail_settings_merge(array $cfg): array
 /**
  * Save settings. A blank password keeps the saved one. @return array{ok:bool, error?:string}
  */
-function mail_settings_save(PDO $pdo, array $in): array
+function mail_settings_save(PDO $pdo, array $in, string $profile = 'default'): array
 {
+    $prefix = $profile === 'default' ? 'mail_' : ('mail_' . $profile . '_');
     $host = trim((string) ($in['host'] ?? ''));
     $port = (int) ($in['port'] ?? 0);
     $enc = (string) ($in['encryption'] ?? 'tls');
@@ -177,15 +223,15 @@ function mail_settings_save(PDO $pdo, array $in): array
     }
 
     $values = [
-        'mail_host' => $host, 'mail_port' => (string) $port, 'mail_encryption' => $enc, 'mail_username' => $user,
-        'mail_from_email' => $fromEmail, 'mail_from_name' => $fromName, 'mail_enabled' => !empty($in['enabled']) ? '1' : '0',
+        $prefix . 'host' => $host, $prefix . 'port' => (string) $port, $prefix . 'encryption' => $enc, $prefix . 'username' => $user,
+        $prefix . 'from_email' => $fromEmail, $prefix . 'from_name' => $fromName, $prefix . 'enabled' => !empty($in['enabled']) ? '1' : '0',
     ];
     if ($pass !== '') {
         $enc = mail_settings_encrypt($pass);
         if ($enc === null) {
             return ['ok' => false, 'error' => 'Could not encrypt the password: the storage folder is not writable. Make the storage folder writable.'];
         }
-        $values['mail_password'] = $enc;
+        $values[$prefix . 'password'] = $enc;
     }
 
     try {
@@ -202,6 +248,6 @@ function mail_settings_save(PDO $pdo, array $in): array
         error_log('mail_settings_save failed: ' . $e->getMessage());
         return ['ok' => false, 'error' => 'Could not save the settings.'];
     }
-    mail_settings_reset();
+    mail_settings_reset($profile);
     return ['ok' => true];
 }

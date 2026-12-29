@@ -43,7 +43,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($action === 'approve') {
             $result = $controller->approvePayment($paymentId, $adminId);
             if ($result['ok']) {
-                SessionModel::setFlash('success', 'Payment approved. Receipt <strong>' . htmlspecialchars($result['receipt_no']) . '</strong> generated and emailed to the student. Portal unlocked.');
+                $msg = 'Payment approved. Receipt <strong>' . htmlspecialchars($result['receipt_no']) . '</strong> generated and emailed to the student. Portal unlocked.';
+                if (!empty($result['guardian_phone_missing'])) {
+                    $msg .= ' No parent/guardian phone on file for this student — the payment SMS receipt was NOT sent.';
+                }
+                SessionModel::setFlash(!empty($result['guardian_phone_missing']) ? 'warning' : 'success', $msg);
                 header('Location: ' . url('superadmin/payments/index.php'));
                 exit();
             }

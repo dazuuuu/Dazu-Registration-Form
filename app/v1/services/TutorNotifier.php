@@ -2,6 +2,7 @@
 // app/services/TutorNotifier.php
 require_once __DIR__ . '/Mailer.php';
 require_once __DIR__ . '/TutorEmailTemplate.php';
+require_once __DIR__ . '/../helpers/mail_settings.php';
 
 class TutorNotifier {
     private $mailer;
@@ -18,9 +19,10 @@ class TutorNotifier {
         return ($scheme . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost')) . $path;
     }
 
-    private function send(string $email, string $name, string $event, array $data): array {
+    private function send(string $email, string $name, string $event, array $data, ?int $tutorUserId = null): array {
         [$subject, $html] = TutorEmailTemplate::render($event, $data);
-        return $this->mailer->send($email, $name, $subject, $html);
+        $mailer = $tutorUserId ? new Mailer(mail_cfg_for_user($tutorUserId)) : $this->mailer;
+        return $mailer->send($email, $name, $subject, $html);
     }
 
     public function sendCredentials(array $tutor, string $tempPassword, array $courseTitles = []): array {
@@ -46,7 +48,7 @@ class TutorNotifier {
         ]);
     }
 
-    public function sendGradedNotice(string $studentEmail, string $studentName, array $submission, float $maxMarks): array {
+    public function sendGradedNotice(string $studentEmail, string $studentName, array $submission, float $maxMarks, ?int $tutorUserId = null): array {
         return $this->send($studentEmail, $studentName, 'graded', [
             'student_name'     => $studentName,
             'submission_type'  => $submission['submission_type'],
@@ -55,6 +57,6 @@ class TutorNotifier {
             'max_marks'        => $maxMarks,
             'feedback'         => $submission['feedback'] ?? '',
             'portal_url'       => $this->url(url('students/course/index.php')),
-        ]);
+        ], $tutorUserId);
     }
 }

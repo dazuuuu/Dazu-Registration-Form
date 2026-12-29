@@ -11,6 +11,18 @@ $f = ['q' => $q, 'course' => $course, 'tutor' => $tutorF];
 
 $students = sp_students($db, $viewer, $f);
 $all = sp_compute($db, $students, false);            // one query for the marks of everyone listed
+// Self-study, so the overview is connected to it too (not only the per-student detail card): one small
+// "Self-study" tile per card, from whatever self-study course(s) the student has been given. A student with
+// no self-study course just shows nothing extra here — the status pill above stays based on assignments only.
+try {
+    require_once __DIR__ . '/../../../app/v1/services/SelfStudyProgress.php';
+    $ssAll = ssd_cards($db, $viewer, array_keys($all));
+    foreach ($all as $uid => &$c) {
+        $rows = $ssAll[$uid] ?? [];
+        $c['self_study'] = $rows ? ['courses' => count($rows), 'percent' => (int) round(array_sum(array_column($rows, 'percent')) / count($rows))] : null;
+    }
+    unset($c);
+} catch (Throwable $e) { /* self-study not installed yet: the tile just never shows */ }
 $counts = sp_counts($all);
 $cards = sp_sort(sp_filter_status($all, $tab), $sort);
 $courses = sp_course_options($db, $viewer);

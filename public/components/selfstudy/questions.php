@@ -35,7 +35,7 @@ ob_start();
 </div>
 </div>
 <script type="application/json" id="sscCfg"><?php echo json_encode($cfg, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); ?></script>
-<script src="<?php echo sst_e(url('assets/js/selfstudy-editor.js')); ?>?v=1" defer></script>
+<script src="<?php echo sst_e(url('assets/js/selfstudy-editor.js')); ?>?v=3" defer></script>
 <?php
 $content = ob_get_clean();
 require $sst_layout;

@@ -77,6 +77,13 @@ if (!function_exists('testimonial_initials')) {
     }
 }
 
+function testimonial_videos(PDO $pdo, bool $publishedOnly = false): array
+{
+    $sql = "SELECT * FROM testimonials WHERE (testimonial_type = 'video' OR TRIM(video_url) <> '')";
+    if ($publishedOnly) $sql .= " AND status = 'approved'";
+    return $pdo->query($sql . ' ORDER BY is_featured DESC, sort_order ASC, created_at DESC, id DESC')->fetchAll(PDO::FETCH_ASSOC);
+}
+
 if (!function_exists('testimonial_load_for_homepage')) {
     /** @return array{text: array, video: array} */
     function testimonial_load_for_homepage(PDO $pdo): array
@@ -89,16 +96,8 @@ if (!function_exists('testimonial_load_for_homepage')) {
             $hasVideo = trim((string) ($r['video_url'] ?? '')) !== '';
             return $type !== 'video' && !$hasVideo;
         }));
-        $video = array_values(array_filter($approved, static function ($r) {
-            $type = $r['testimonial_type'] ?? 'text';
-            $hasVideo = trim((string) ($r['video_url'] ?? '')) !== '';
-            return $type === 'video' || $hasVideo;
-        }));
-
-        $video = array_values(array_filter($video, static function ($r) {
-            $url = trim((string) ($r['video_url'] ?? ''));
-            return $url !== '' && testimonial_video_embed_url($r) !== null;
-        }));
+        // Written reviews must not push approved videos out of the homepage.
+        $video = array_values(array_filter(testimonial_videos($pdo, true), static fn($row) => testimonial_video_embed_url($row) !== null));
 
         if (!$text) {
             $text = testimonial_static_text_fallbacks();

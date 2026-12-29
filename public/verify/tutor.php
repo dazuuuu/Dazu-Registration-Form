@@ -89,7 +89,7 @@ h1{font-size:20px;margin:6px 0 2px;text-transform:uppercase}.role{color:#44A024;
 .box{background:#fff;border-radius:14px;margin-top:18px;text-align:left;padding:4px 16px}.row{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid #eee;font-size:13px}.row:last-child{border:0}.row span{color:#777}.row b{text-align:right}
 .note{font-size:12px;color:#777;margin-top:14px;line-height:1.5}
 .warn{width:64px;height:64px;border-radius:50%;background:#fde2e2;display:flex;align-items:center;justify-content:center;margin:20px auto 12px}
-</style></head><body>
+</style><?php require __DIR__ . '/../components/public/scroll_motion.php'; ?></head><body>
 <div class="top"><?php echo $logoUri ? '<img src="' . $logoUri . '" alt="Dazu Training Institute">' : '<b>DAZU</b>'; ?><span>dazu.ac.ke/verify</span></div>
 <main>
 <?php if ($t): ?>

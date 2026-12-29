@@ -8,7 +8,7 @@
  */
 if (!isset($pdo) || !isset($course) || empty($enState['bookable'])) return;
 require_once __DIR__ . '/../../../app/v1/services/EnrolmentFeeService.php';
-$bnFeeText = en_money($cfg['booking_fee']);
+$bnFeeText = en_money(course_admission_fee($course));
 $bnSeatInfo = [];
 foreach ($enState['bookable'] as $o) $bnSeatInfo[(int) $o['id']] = en_seat_info($pdo, $o, $cid);
 ?>

@@ -13,9 +13,10 @@ if (!$caps['pick']) sst_deny(403, 'You cannot choose students for this course.',
 $picker = ssa_picker($db, $viewer, $id);
 $readyOther = !array_filter(sst_checklist($db, $id), fn($i) => !$i['done'] && $i['key'] !== 'who');
 $page_title = 'Who sees it: ' . $c['title'];
-$extra_css = '<link rel="stylesheet" href="' . sst_e(url('assets/css/selfstudy-tutor.css')) . '?v=3">';
+$extra_css = '<link rel="stylesheet" href="' . sst_e(url('assets/css/selfstudy-tutor.css')) . '?v=4">';
 $cfg = ['csrf' => csrf_token(), 'endpoint' => $sst_base . 'access_api.php', 'course' => $id, 'status' => $c['status'], 'canPublish' => (bool) $c['can_edit'], 'readyOther' => $readyOther, 'isAdmin' => $viewer['role'] === 'admin',
-        'groups' => $picker['groups'], 'audience' => $picker['audience'], 'caps' => $caps, 'tutors' => ssa_tutors($db, $viewer, $id), 'contentUrl' => $sst_base . 'content.php?id=' . $id];
+        'groups' => $picker['groups'], 'audience' => $picker['audience'], 'caps' => $caps, 'tutors' => ssa_tutors($db, $viewer, $id), 'contentUrl' => $sst_base . 'content.php?id=' . $id,
+        'defaultSubjectLabel' => $picker['default_subject_label']];
 ob_start();
 ?>
 <div class="sst-page sst-ed sst-who">
@@ -39,7 +40,7 @@ ob_start();
 </div>
 </div>
 <script type="application/json" id="ssaCfg"><?php echo json_encode($cfg, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); ?></script>
-<script src="<?php echo sst_e(url('assets/js/selfstudy-access.js')); ?>?v=1" defer></script>
+<script src="<?php echo sst_e(url('assets/js/selfstudy-access.js')); ?>?v=2" defer></script>
 <?php
 $content = ob_get_clean();
 require $sst_layout;

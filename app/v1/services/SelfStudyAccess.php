@@ -12,6 +12,7 @@
 //  * Every change is written to self_study_activity_log with who did it.
 require_once __DIR__ . '/SelfStudyContent.php';
 require_once __DIR__ . '/StudentProgress.php';
+require_once __DIR__ . '/SubjectService.php';
 
 if (!function_exists('ssa_picker')) {
 
@@ -57,8 +58,14 @@ if (!function_exists('ssa_picker')) {
     /** All access rows of the course (active and removed), by student id. */
     function ssa_rows(PDO $db, int $courseId): array
     {
+        try {
+            $rows = ss2_rows($db, 'SELECT student_id, added_by, added_by_tutor_id, added_at, removed_at, subject_id FROM self_study_access WHERE course_id = ?', [$courseId]);
+        } catch (Throwable $e) {
+            // migration 153 not run yet: behave as if nobody has a per-student override
+            $rows = ss2_rows($db, 'SELECT student_id, added_by, added_by_tutor_id, added_at, removed_at FROM self_study_access WHERE course_id = ?', [$courseId]);
+        }
         $out = [];
-        foreach (ss2_rows($db, 'SELECT student_id, added_by, added_by_tutor_id, added_at, removed_at FROM self_study_access WHERE course_id = ?', [$courseId]) as $r) $out[(int) $r['student_id']] = $r;
+        foreach ($rows as $r) $out[(int) $r['student_id']] = $r;
         return $out;
     }
 
@@ -83,7 +90,8 @@ if (!function_exists('ssa_picker')) {
             $removable = $active && ($caps['see_all'] || ($me && $by === $me));
             $out[$id] = ['id' => $id, 'name' => $s['full_name'], 'number' => $s['registration_no'], 'course_id' => (int) $s['course_id'], 'course_title' => $s['course_title'],
                          'photo' => $s['photo']['url'] ?? null, 'selected' => (bool) $active, 'locked' => $active && !$removable,
-                         'by' => $active ? ($by ? ($names[$by] ?? 'another tutor') : 'Admin') : '', 'mine' => $active && $by === $me && $me > 0];
+                         'by' => $active ? ($by ? ($names[$by] ?? 'another tutor') : 'Admin') : '', 'mine' => $active && $by === $me && $me > 0,
+                         'subject_id' => $active ? (int) ($row['subject_id'] ?? 0) : 0];
         }
         // students on the course whose registration is no longer approved: the owner and admin can still remove them
         if ($caps['see_all']) {
@@ -127,11 +135,19 @@ if (!function_exists('ssa_picker')) {
             $k = $s['course_id']; $groups[$k] ??= ['id' => $k, 'title' => $s['course_title'], 'students' => []];
             $groups[$k]['students'][] = $s + ['initials' => sp_initials($s['name'])];
         }
-        foreach ($groups as &$g) usort($g['students'], fn($a, $b) => strcasecmp($a['name'], $b['name']));
+        $tutorId = (int) ($viewer['tutor_id'] ?? 0);
+        foreach ($groups as &$g) {
+            usort($g['students'], fn($a, $b) => strcasecmp($a['name'], $b['name']));
+            // Each student's OWN course's subjects, to choose which one this module counts toward for them.
+            $g['subjects'] = $g['id'] > 0 ? array_map(fn($s) => ['id' => (int) $s['id'], 'label' => subj_label($s)], subj_list($db, (int) $g['id'], $tutorId, true)) : [];
+        }
         unset($g);
         uasort($groups, fn($a, $b) => strcasecmp($a['title'], $b['title']));
         $audience = ssa_audience($db, $courseId, $caps['see_all']);
-        return ['groups' => array_values($groups), 'audience' => $audience, 'caps' => $caps, 'status' => $c['status'], 'can_publish' => $c['can_edit'], 'total_students' => count($uni)];
+        $defaultSubject = (int) ($c['subject_id'] ?? 0);
+        $defaultSubjectRow = $defaultSubject ? subj_get_usable($db, $defaultSubject, $tutorId) : null;
+        return ['groups' => array_values($groups), 'audience' => $audience, 'caps' => $caps, 'status' => $c['status'], 'can_publish' => $c['can_edit'], 'total_students' => count($uni),
+                'default_subject_id' => $defaultSubject, 'default_subject_label' => $defaultSubjectRow['name'] ?? null];
     }
 
     /** Tell students about the course (only a published one). Records notified_at so nobody is told twice. */
@@ -196,6 +212,43 @@ if (!function_exists('ssa_picker')) {
         $notified = $add ? ssa_notify_students($db, $courseId, $add, $now) : 0;      // only does anything when the course is already published
         $total = (int) ss2_rows($db, 'SELECT COUNT(*) AS n FROM self_study_access WHERE course_id = ? AND removed_at IS NULL', [$courseId])[0]['n'];
         return ['ok' => true, 'added' => count($add), 'removed' => count($remove), 'total' => $total, 'notified' => $notified];
+    }
+
+    /**
+     * Per-student subject override: which subject this module counts toward for THIS student (null = use the
+     * module's own default, self_study_courses.subject_id). Only the owner, an editor or admin may set it —
+     * same gate as ssa_guard('pick') — and the chosen subject must belong to a course+tutor scope that is
+     * actually usable (subj_get_usable), exactly like the module-level choice in SelfStudyTutor.php is checked.
+     * @param array<int,int|null> $bySubject student_id => subject_id (null/0 clears the override)
+     */
+    function ssa_set_subjects(PDO $db, array $viewer, int $courseId, array $bySubject, ?int $now = null): array
+    {
+        $now ??= time();
+        $c = ssa_guard($db, $viewer, $courseId, 'pick');
+        $caps = ssa_caps($c, $viewer);
+        $rows = ssa_rows($db, $courseId);
+        // Same visibility rule as the picker itself: the owner/admin may set it for every student on the
+        // module, but a tutor who only has "view"/"edit" sharing access may only touch their OWN students —
+        // never trust which student_ids were posted, re-derive who this viewer is actually allowed to see.
+        $visible = $caps['see_all'] ? null : array_keys(ssa_universe($db, $viewer, $c));
+        $tutorId = (int) ($viewer['tutor_id'] ?? 0);
+        $saved = 0;
+        foreach ($bySubject as $studentId => $subjectId) {
+            $studentId = (int) $studentId;
+            $row = $rows[$studentId] ?? null;
+            if (!$row || $row['removed_at'] !== null) continue;          // only students currently on the module
+            if ($visible !== null && !in_array($studentId, $visible, true)) continue; // not this tutor's own student
+            $subjectId = (int) $subjectId;
+            if ($subjectId > 0) {
+                if (!subj_get_usable($db, $subjectId, $tutorId ?: (int) ($row['added_by_tutor_id'] ?? 0))) continue; // not a real/usable subject for this tutor: skip, don't silently save garbage
+                $db->prepare('UPDATE self_study_access SET subject_id = ? WHERE course_id = ? AND student_id = ?')->execute([$subjectId, $courseId, $studentId]);
+            } else {
+                $db->prepare('UPDATE self_study_access SET subject_id = NULL WHERE course_id = ? AND student_id = ?')->execute([$courseId, $studentId]);
+            }
+            $saved++;
+        }
+        if ($saved) ssa_log($db, $viewer, $courseId, 'subjects_set', $saved, ['ids' => array_slice(array_keys($bySubject), 0, 200)], $now);
+        return ['ok' => true, 'saved' => $saved];
     }
 
     /** Save the students, then (for a draft) publish: the server checks every item of the checklist again. */

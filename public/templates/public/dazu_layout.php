@@ -60,7 +60,7 @@ if (!function_exists('dazu_asset_v')) {
   <link rel="stylesheet" href="<?php echo dazu_asset_v('css/dazu-frontend-theme.css'); ?>">
   <style>svg.dazu-icon{width:1.25rem;height:1.25rem;flex-shrink:0;max-width:100%}</style>
   <?php if (!empty($extra_head)) echo $extra_head; ?>
-</head>
+<?php require __DIR__ . '/../../components/public/scroll_motion.php'; ?></head>
 <body class="bg-white text-slate-900 font-sans antialiased selection:bg-green-100 selection:text-green-800">
 <?php include __DIR__ . '/../../components/public/dazu_navbar.php'; ?>
 <main class="flex-1">

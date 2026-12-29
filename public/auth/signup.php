@@ -70,7 +70,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         .card { border-radius: 15px; margin-top: 50px; }
         .btn-register { background: #f5576c; border: none; }
     </style>
-</head>
+<?php require __DIR__ . '/../components/public/scroll_motion.php'; ?></head>
 <body>
     <div class="container">
         <div class="row justify-content-center">

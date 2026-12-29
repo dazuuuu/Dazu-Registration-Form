@@ -158,12 +158,22 @@ function course_format_duration_unit(string $unit, int $value): string
 }
 
 
-/** 'certificate' or 'diploma': the course's own setting, else certificate under 18 months and diploma from 18 months up. */
+/**
+ * Admission/booking fee by course length: KES 2,500 for courses of 3 months or more,
+ * KES 1,500 for shorter courses (e.g. 1 month). Scales automatically off the course's
+ * own duration fields, so it never needs updating by hand when a course's length changes.
+ */
+function course_admission_fee(?array $course): float
+{
+    return course_effective_months($course) >= 3 ? 2500.0 : 1500.0;
+}
+
+/** 'certificate', 'diploma', or 'short_course': the course's own setting, else certificate at 6 months or under and diploma beyond 6 months. 'short_course' is never auto-derived — only ever set explicitly by an admin. */
 function course_qualification(?array $course): string
 {
     $q = (string) ($course['qualification'] ?? '');
-    if ($q === 'certificate' || $q === 'diploma') {
+    if ($q === 'certificate' || $q === 'diploma' || $q === 'short_course') {
         return $q;
     }
-    return course_effective_months($course) < 18 ? 'certificate' : 'diploma';
+    return course_effective_months($course) > 6 ? 'diploma' : 'certificate';
 }

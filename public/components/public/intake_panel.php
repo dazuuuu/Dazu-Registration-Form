@@ -95,7 +95,7 @@ e.textContent=(d?d+' day'+(d>1?'s ':' '):'')+(d||h?h+' h ':'')+m+' min '+x+' s';
       <h2 class="text-lg font-extrabold text-slate-900"><?php echo en_e($next['title']); ?></h2>
       <p class="text-xs font-semibold text-slate-500">
         <?php if ($next['classes_start']): ?>Classes start <?php echo en_e(en_date($next['classes_start'])); ?>. <?php endif; ?>
-        Booking fee <?php echo en_e(en_money($cfg['booking_fee'])); ?> (not refundable).
+        Booking fee <?php echo en_e(en_money(course_admission_fee($course))); ?> (not refundable).
       </p>
       <?php if ($nextSeats['limit'] !== null): $pct = $nextSeats['limit'] > 0 ? min(100, round($nextSeats['taken'] / $nextSeats['limit'] * 100)) : 100; ?>
       <div class="pt-1 max-w-xs"><div class="bn-bar"><i style="width:<?php echo (int) $pct; ?>%"></i></div>

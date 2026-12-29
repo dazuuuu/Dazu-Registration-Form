@@ -114,6 +114,10 @@
       document.getElementById('mName').textContent = b.dataset.name;
       document.getElementById('mTutors').textContent = b.dataset.tutors || 'none yet';
       document.querySelectorAll('.mReg').forEach(function (i) { i.value = b.dataset.reg; });
+      var mParentPhone = document.getElementById('mParentPhone');
+      var mParentEmail = document.getElementById('mParentEmail');
+      if (mParentPhone) mParentPhone.value = b.dataset.parentPhone || '';
+      if (mParentEmail) mParentEmail.value = b.dataset.parentEmail || '';
       document.getElementById('mDetails').href = window.SA_DETAIL + b.dataset.reg;
       new bootstrap.Modal(modalEl).show();
     });

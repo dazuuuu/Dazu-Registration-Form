@@ -19,9 +19,10 @@
     window.addEventListener('beforeunload', function (e) { if (changed) { e.preventDefault(); e.returnValue = ''; } });
 
     /* ---------------- the students ---------------- */
-    var groups = cfg.groups || [], sel = {}, mode = 'student', q = '', closed = {};
-    groups.forEach(function (g) { g.students.forEach(function (s) { if (s.selected) sel[s.id] = true; }); });
+    var groups = cfg.groups || [], sel = {}, subj = {}, mode = 'student', q = '', closed = {};
+    groups.forEach(function (g) { g.students.forEach(function (s) { if (s.selected) sel[s.id] = true; if (s.subject_id) subj[s.id] = s.subject_id; }); });
     var initial = Object.keys(sel).length;
+    var defaultSubjLabel = cfg.defaultSubjectLabel ? ('Module default (' + cfg.defaultSubjectLabel + ')') : 'Module default (none set)';
     function match(s) { return !q || (s.name + ' ' + (s.number || '')).toLowerCase().indexOf(q) !== -1; }
     function avatar(s) { return s.photo ? '<img class="ssa-av" src="' + esc(s.photo) + '" alt="" loading="lazy">' : '<span class="ssa-av ini">' + esc(s.initials) + '</span>'; }
     function renderGroups() {
@@ -38,6 +39,11 @@
                 shown.forEach(function (s) {
                     h += '<label class="ssa-row' + (s.locked ? ' locked' : '') + '"><span class="ssa-cb ' + (sel[s.id] ? 'all' : 'none') + '"><input type="checkbox" data-sid="' + s.id + '"' + (sel[s.id] ? ' checked' : '') + (s.locked ? ' disabled' : '') + '><span class="bx"><i class="fas fa-check"></i></span></span>'
                         + avatar(s) + '<span class="ssa-nm">' + esc(s.name) + (s.by && (s.locked || cfg.caps.see_all) && !s.mine ? '<small>added by ' + esc(s.by) + (s.locked ? ' · only they can remove' : '') + '</small>' : '') + '</span><span class="ssa-no">' + esc(s.number || '') + '</span></label>';
+                    if (sel[s.id]) {
+                        h += '<div class="ssa-subj"><label>Counts toward <select data-subj="' + s.id + '"><option value="0">' + esc(defaultSubjLabel) + '</option>'
+                            + (g.subjects || []).map(function (sj) { return '<option value="' + sj.id + '"' + (subj[s.id] === sj.id ? ' selected' : '') + '>' + esc(sj.label) + '</option>'; }).join('')
+                            + '</select></label></div>';
+                    }
                 });
                 h += '</div>';
             }
@@ -75,6 +81,7 @@
             var t = e.target, g;
             if (t.dataset.sid) { setSel(parseInt(t.dataset.sid, 10), t.checked); renderGroups(); }
             else if (t.dataset.gcheck) { g = groups.filter(function (x) { return x.id === parseInt(t.dataset.gcheck, 10); })[0]; var free = g.students.filter(function (s) { return !s.locked && match(s); }); var allOn = free.every(function (s) { return sel[s.id]; }); free.forEach(function (s) { setSel(s.id, !allOn); }); renderGroups(); }
+            else if (t.dataset.subj) { var id = parseInt(t.dataset.subj, 10), v = parseInt(t.value, 10); if (v) subj[id] = v; else delete subj[id]; changed = true; }
         });
         pick.addEventListener('click', function (e) { var b = e.target.closest('[data-gtoggle]'); if (!b) return; var id = b.dataset.gtoggle; if (mode === 'course') return; closed[id] = !closed[id]; renderGroups(); });
         $$('.ssa-switch button').forEach(function (b) { b.addEventListener('click', function () { mode = b.dataset.mode; $$('.ssa-switch button').forEach(function (x) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); }); $('#ssaGroups').classList.toggle('bycourse', mode === 'course'); renderGroups(); }); });
@@ -83,7 +90,7 @@
         $('#ssaClear').addEventListener('click', function () { groups.forEach(function (g) { g.students.forEach(function (s) { if (!s.locked) setSel(s.id, false); }); }); renderGroups(); });
         var send = function (publish, btn) {
             say('', true); if (btn) btn.disabled = true;
-            api('save_students', { ids: Object.keys(sel).map(Number), publish: publish ? 1 : 0 }).then(function (r) {
+            api('save_students', { ids: Object.keys(sel).map(Number), subjects: subj, publish: publish ? 1 : 0 }).then(function (r) {
                 if (btn) btn.disabled = false;
                 if (!r.ok) { say(r.error || 'Not saved.', false); return; }
                 changed = false;

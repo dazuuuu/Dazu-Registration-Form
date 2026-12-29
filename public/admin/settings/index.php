@@ -46,6 +46,8 @@ $settingCards = [
     ['title' => 'Class Schedule', 'subtitle' => 'Shared online and physical class times', 'icon' => 'fa-calendar-days', 'color' => 'primary', 'url' => url('admin/settings/edit.php?section=schedule'), 'button' => 'Edit schedule'],
     ['title' => 'Popular Courses', 'subtitle' => count($popularCourses) . ' course' . (count($popularCourses) === 1 ? '' : 's') . ' on homepage', 'icon' => 'fa-star', 'color' => 'warning', 'url' => url('admin/settings/edit.php?section=popular_courses'), 'button' => 'Manage popular'],
     ['title' => 'Email (SMTP)', 'subtitle' => 'Mail server used for all system emails', 'icon' => 'fa-envelope', 'color' => 'danger', 'url' => url('admin/settings/mail.php'), 'button' => 'Edit email settings'],
+    ['title' => 'SMS', 'subtitle' => 'Taifa Mobile API key and sender ID for booking, payment and admission texts', 'icon' => 'fa-comment-sms', 'color' => 'info', 'url' => url('admin/settings/sms.php'), 'button' => 'Edit SMS settings'],
+    ['title' => 'Bulk SMS', 'subtitle' => 'Send a custom SMS to all registered students and/or their parents/guardians', 'icon' => 'fa-paper-plane', 'color' => 'primary', 'url' => url('admin/sms-broadcast/index.php'), 'button' => 'Send bulk SMS'],
     ['title' => 'SmS Receipts', 'subtitle' => 'Logo, address, footer for PDF receipts', 'icon' => 'fa-receipt', 'color' => 'secondary', 'url' => url('admin/settings/edit.php?section=receipt'), 'button' => 'Edit receipts'],
 ];
 

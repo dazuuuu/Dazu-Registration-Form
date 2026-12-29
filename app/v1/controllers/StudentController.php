@@ -107,18 +107,24 @@ class StudentController {
             return ['ok' => false, 'error' => 'Failed to approve payment.'];
         }
 
-        $this->studentModel->incrementInstallment((int) $payment['registration_id']);
-        $this->studentModel->unlockPortal((int) $payment['registration_id']);
-        $this->studentModel->setNextPaymentDue((int) $payment['registration_id'], $reg['payment_plan']);
+        if ($reg['payment_plan'] === 'monthly') {
+            // Amount-based coverage: recompute how many months the new total covers, rather than
+            // blindly unlocking (a payment that still doesn't cover the next month shouldn't unlock).
+            $this->studentModel->recomputeMonthlyCoverage((int) $payment['registration_id']);
+        } else {
+            $this->studentModel->incrementInstallment((int) $payment['registration_id']);
+            $this->studentModel->unlockPortal((int) $payment['registration_id']);
+            $this->studentModel->setNextPaymentDue((int) $payment['registration_id'], $reg['payment_plan']);
+        }
 
         $updatedPayment = $this->paymentModel->getById($paymentId);
         $updatedReg = $this->studentModel->getById((int) $payment['registration_id']);
 
         $notifier = new \StudentNotifier($this->db);
         $emailPayment = array_merge($updatedPayment, ['payment_id' => $paymentId]);
-        $notifier->sendPaymentApproved($updatedReg, $emailPayment, $receiptHtml);
+        $mail = $notifier->sendPaymentApproved($updatedReg, $emailPayment, $receiptHtml);
 
-        return ['ok' => true, 'receipt_no' => $receiptNo, 'registration_id' => (int) $payment['registration_id']];
+        return ['ok' => true, 'receipt_no' => $receiptNo, 'registration_id' => (int) $payment['registration_id'], 'guardian_phone_missing' => !empty($mail['guardian_phone_missing'])];
     }
 
     /**

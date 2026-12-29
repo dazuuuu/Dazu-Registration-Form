@@ -8,6 +8,8 @@
 //   students                 : never see a draft or an archived course (enforced in SelfStudy.php: published + shared + not removed)
 require_once __DIR__ . '/SelfStudyStudy.php';
 require_once __DIR__ . '/SelfStudyQuiz.php';
+require_once __DIR__ . '/SubjectService.php';
+require_once __DIR__ . '/../helpers/tutor_active.php';
 
 if (!function_exists('sst_viewer')) {
 
@@ -50,6 +52,19 @@ if (!function_exists('sst_viewer')) {
         $c['access'] = $level;
         $c['can_edit'] = in_array($level, ['owner', 'edit'], true);
         return $c;
+    }
+
+    /** Courses this tutor teaches (same list the "New assignment" Subject box uses): id => title. */
+    function sst_tutor_courses(PDO $db, int $tutorId): array
+    {
+        $st = $db->prepare(
+            "SELECT DISTINCT c.id, c.title FROM courses c
+             JOIN registrations r ON r.course_id = c.id AND r.status = 'approved'
+             JOIN tutor_students ts ON ts.user_id = r.user_id
+             WHERE ts.tutor_id = ? AND " . \tutor_active_sql($db) . " ORDER BY c.title"
+        );
+        $st->execute([$tutorId]);
+        return array_map(fn($t) => (string) $t, $st->fetchAll(PDO::FETCH_KEY_PAIR));
     }
 
     /** The course list for the tutor (own + shared) or admin (every course with the owner's name). One query. */
@@ -101,19 +116,30 @@ if (!function_exists('sst_viewer')) {
         $desc = trim(preg_replace('/\s+/u', ' ', (string) ($in['short_description'] ?? '')));
         $level = (string) ($in['level'] ?? 'beginner');
         $cp = (int) ($in['checkpoint_minutes'] ?? 45); $fn = (int) ($in['final_minutes'] ?? 60);
+        $qq = (int) ($in['quiz_questions'] ?? 12); $cq = (int) ($in['checkpoint_questions'] ?? 30); $feq = (int) ($in['final_questions'] ?? 40);
         if ($title === '') return ['ok' => false, 'error' => 'Please give the course a title.'];
         if (mb_strlen($title) > 200) return ['ok' => false, 'error' => 'The title can have at most 200 letters.'];
         if (mb_strlen($desc) > 160) return ['ok' => false, 'error' => 'The short description can have at most 160 letters (it has ' . mb_strlen($desc) . ').'];
         if (!isset(SS_LEVELS[$level])) return ['ok' => false, 'error' => 'Choose Beginner, Intermediate or Advanced.'];
         if (!in_array($cp, SST_MINUTES, true) || !in_array($fn, SST_MINUTES, true)) return ['ok' => false, 'error' => 'Choose the exam time limits from the list.'];
+        // No upper limit — a tutor may ask for as many questions per attempt as they like (the bank just needs at least that many, checked separately).
+        if ($qq < 1 || $cq < 1 || $feq < 1) return ['ok' => false, 'error' => 'Each attempt needs at least 1 question.'];
+        $subjectId = null;
+        if (array_key_exists('subject_id', $in) && (string) $in['subject_id'] !== '') {
+            $tutorId = (int) ($viewer['tutor_id'] ?? 0);
+            $sj = $tutorId ? subj_get_usable($db, (int) $in['subject_id'], $tutorId) : null;
+            if (!$sj) return ['ok' => false, 'error' => 'Choose a subject from the list, or leave it as "No subject".'];
+            $subjectId = (int) $sj['id'];
+        }
         $ts = ss2_ts($now);
         if ($courseId === null) {
             if ($viewer['role'] !== 'tutor') return ['ok' => false, 'error' => 'Only a tutor can create a self-study course.'];
-            $db->prepare("INSERT INTO self_study_courses (owner_tutor_id, title, short_description, level, status, module_count, checkpoint_minutes, final_minutes, created_at, updated_at, created_by_user_id)
-                          VALUES (?, ?, ?, ?, 'draft', 0, ?, ?, ?, ?, ?)")->execute([$viewer['tutor_id'], $title, $desc, $level, $cp, $fn, $ts, $ts, $viewer['uid']]);
+            $db->prepare("INSERT INTO self_study_courses (owner_tutor_id, subject_id, title, short_description, level, status, module_count, quiz_questions, checkpoint_questions, final_questions, checkpoint_minutes, final_minutes, created_at, updated_at, created_by_user_id)
+                          VALUES (?, ?, ?, ?, ?, 'draft', 0, ?, ?, ?, ?, ?, ?, ?, ?)")->execute([$viewer['tutor_id'], $subjectId, $title, $desc, $level, $qq, $cq, $feq, $cp, $fn, $ts, $ts, $viewer['uid']]);
             return ['ok' => true, 'id' => (int) $db->lastInsertId()];
         }
-        $db->prepare('UPDATE self_study_courses SET title = ?, short_description = ?, level = ?, checkpoint_minutes = ?, final_minutes = ?, updated_at = ? WHERE id = ?')->execute([$title, $desc, $level, $cp, $fn, $ts, $courseId]);
+        $db->prepare('UPDATE self_study_courses SET title = ?, short_description = ?, level = ?, subject_id = ?, quiz_questions = ?, checkpoint_questions = ?, final_questions = ?, checkpoint_minutes = ?, final_minutes = ?, updated_at = ? WHERE id = ?')
+           ->execute([$title, $desc, $level, $subjectId, $qq, $cq, $feq, $cp, $fn, $ts, $courseId]);
         return ['ok' => true, 'id' => $courseId];
     }
 
@@ -246,6 +272,18 @@ if (!function_exists('sst_viewer')) {
         $cp = $n("SELECT COUNT(*) AS n FROM self_study_questions WHERE course_id = ? AND place = 'checkpoint_exam' AND qtype IN ('multiple_choice', 'short_answer') AND archived_at IS NULL AND topic_id IS NOT NULL") >= max(1, $set['checkpoint_questions']);
         $fin = $n("SELECT COUNT(*) AS n FROM self_study_questions WHERE course_id = ? AND place = 'final_exam' AND qtype IN ('multiple_choice', 'short_answer') AND archived_at IS NULL AND topic_id IS NOT NULL") >= max(1, $set['final_questions']);
         $who = $n('SELECT COUNT(*) AS n FROM self_study_access WHERE course_id = ? AND removed_at IS NULL') > 0;
+        // Every active student needs an EFFECTIVE subject (their own per-student override, or the module's
+        // default) before publishing — the same module can go to students on different courses, so a subject
+        // must be settled per student, not assumed from the module default alone.
+        $defaultSubjectId = 0;
+        try { $defaultSubjectId = (int) ((ss2_rows($db, 'SELECT subject_id FROM self_study_courses WHERE id = ?', [$courseId])[0] ?? [])['subject_id'] ?? 0); } catch (Throwable $e) {
+        }
+        try {
+            $missingSubject = $n('SELECT COUNT(*) AS n FROM self_study_access WHERE course_id = ? AND removed_at IS NULL AND COALESCE(subject_id, ' . $defaultSubjectId . ') = 0');
+            $hasSubject = $missingSubject === 0;
+        } catch (Throwable $e) {
+            $hasSubject = $defaultSubjectId > 0; // migration 153 not run yet: fall back to the old, module-level check
+        }
         // every module quiz needs as many questions as one attempt draws (12 by default), like the two exams
         $have = array_column(ss2_rows($db, "SELECT module_id, COUNT(*) AS n FROM self_study_questions WHERE course_id = ? AND place = 'module_quiz' AND qtype IN ('multiple_choice', 'short_answer') AND archived_at IS NULL AND topic_id IS NOT NULL GROUP BY module_id", [$courseId]), 'n', 'module_id');
         $modules = array_map('intval', array_column(ss2_rows($db, 'SELECT id FROM self_study_modules WHERE course_id = ? AND archived_at IS NULL', [$courseId]), 'id'));
@@ -258,6 +296,7 @@ if (!function_exists('sst_viewer')) {
             ['key' => 'quizzes', 'label' => 'Enough questions for every module quiz', 'done' => $quizzes],
             ['key' => 'exams', 'label' => 'Checkpoint and Final exam questions', 'done' => $cp && $fin],
             ['key' => 'who', 'label' => 'Choose who sees it', 'done' => $who],
+            ['key' => 'subject', 'label' => 'Subject chosen for every student', 'done' => $hasSubject],
         ];
     }
 
@@ -270,7 +309,7 @@ if (!function_exists('sst_viewer')) {
         if (!$c || !$c['can_edit']) return ['ok' => false, 'error' => 'You cannot change this course.'];
         if ($c['status'] === 'archived') return ['ok' => false, 'error' => 'This course is archived. Restore it first.'];
         if ($c['status'] === 'published') return ['ok' => true];
-        $missing = array_values(array_map(fn($i) => $i['label'], array_filter(sst_checklist($db, $courseId), fn($i) => !$i['done'])));
+        $missing = array_values(array_map(fn($i) => $i['label'], array_filter(sst_checklist($db, $courseId), fn($i) => !$i['done'] && empty($i['optional']))));
         if ($missing) return ['ok' => false, 'error' => 'This course is not finished yet: ' . implode(', ', $missing) . '.', 'missing' => $missing];
         $ts = ss2_ts($now ?? time());
         $db->prepare("UPDATE self_study_courses SET status = 'published', published_at = COALESCE(published_at, ?), updated_at = ? WHERE id = ? AND status = 'draft'")->execute([$ts, $ts, $courseId]);

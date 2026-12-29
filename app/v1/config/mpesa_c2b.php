@@ -14,6 +14,12 @@ return [
     'shortcode' => '4329721',
     'validation_url' => 'https://dazu.ac.ke/api/payments/c2b_validation.php',
     'confirmation_url' => 'https://dazu.ac.ke/api/payments/c2b_confirmation.php',
+    // Optional shared secret. To use it: pick a long random value here, append "?key=<that value>" to both
+    // validation_url and confirmation_url above, then re-run "Register C2B URLs with Safaricom" so Daraja
+    // starts sending it back on every callback. Daraja doesn't sign C2B callbacks, so this is what stops
+    // anyone who guesses the confirmation URL from crediting a fake payment. Leave blank to keep today's
+    // behavior unchanged.
+    'callback_secret' => '',
     // 'Completed': every payment is accepted automatically (the paybill's Account Number field takes any
     // text, i.e. "accounts open" — there is nothing to validate). Only change to 'Cancelled' if the paybill
     // is later set to call Validation before accepting a payment.

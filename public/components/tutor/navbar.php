@@ -14,6 +14,15 @@ $username = $_SESSION['username'] ?? 'Tutor';
             <a class="nav-link <?php echo $current_dir === 'modules' ? 'active fw-semibold' : ''; ?>" href="<?php echo url('tutor/modules/index.php'); ?>">Course Builder</a>
             <a class="nav-link <?php echo $current_dir === 'submissions' ? 'active fw-semibold' : ''; ?>" href="<?php echo url('tutor/submissions/index.php'); ?>">Submissions</a>
             <a class="nav-link <?php echo $current_dir === 'resources' ? 'active fw-semibold' : ''; ?>" href="<?php echo url('tutor/resources/index.php'); ?>">Resources</a>
+            <div class="nav-item dropdown">
+                <a class="nav-link dropdown-toggle <?php echo $current_dir === 'apis' ? 'active fw-semibold' : ''; ?>" href="#" id="apiPlaygroundDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                    <i class="fas fa-plug me-1"></i>API Playground
+                </a>
+                <ul class="dropdown-menu" aria-labelledby="apiPlaygroundDropdown">
+                    <li><a class="dropdown-item" href="<?php echo url('tutor/apis/index.php'); ?>"><i class="fas fa-user-clock me-2"></i>Grant Student Access</a></li>
+                    <li><a class="dropdown-item" href="<?php echo url('tutor/apis/sandbox.php'); ?>"><i class="fas fa-flask me-2"></i>API Exams</a></li>
+                </ul>
+            </div>
             <?php
             require_once __DIR__ . '/../../../app/v1/helpers/tutor_permissions.php';
             require_once __DIR__ . '/../../../app/v1/models/Connection.php';

@@ -310,7 +310,7 @@ if (!function_exists('idc_reg_fee_due')) {
         $st->execute([$registrationId]);
         $r = $st->fetch(PDO::FETCH_ASSOC);
         if (!$r || !empty($r['registration_fee_waived']) || (float) $r['registration_fee'] <= 0) return 0.0;
-        $st = $db->prepare("SELECT COALESCE(SUM(amount), 0) FROM payments WHERE registration_id = ? AND status = 'approved'");
+        $st = $db->prepare("SELECT COALESCE(SUM(amount), 0) FROM payments WHERE registration_id = ? AND status = 'approved' AND category = 'registration_fee'");
         $st->execute([$registrationId]);
         return max(0.0, (float) $r['registration_fee'] - (float) $st->fetchColumn());
     }

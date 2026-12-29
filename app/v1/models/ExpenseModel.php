@@ -278,7 +278,7 @@ class ExpenseModel
     /** Today's one-time, non-purchase expense rows. $category narrows to one card; null = all of today. */
     public function todayEntries(?string $category = null): array
     {
-        $sql = "SELECT * FROM expenses WHERE start_date = ? AND repeat_every = 'once' AND request_id IS NULL";
+        $sql = "SELECT * FROM expenses WHERE start_date = ? AND repeat_every = 'once' AND request_id IS NULL AND status = 'approved'";
         $args = [self::today()];
         if ($category !== null) { $sql .= " AND category = ?"; $args[] = $category; }
         $st = $this->db->prepare($sql . " ORDER BY id DESC");
@@ -305,9 +305,11 @@ class ExpenseModel
 
     /* ================= Expense tracker (superadmin) ================= */
 
+    /** Every expense ever recorded, pending ones included (so the normal list shows them right away — only
+     * the accounting totals/statement wait for approval, via expenseLines()'s status = 'approved' filter). */
     public function expenses(bool $withStopped = true): array
     {
-        $sql = "SELECT e.*, er.admin_user_id FROM expenses e LEFT JOIN expense_requests er ON er.id = e.request_id";
+        $sql = "SELECT e.*, er.admin_user_id, u.username AS recorded_by_name FROM expenses e LEFT JOIN expense_requests er ON er.id = e.request_id LEFT JOIN users u ON u.id = e.created_by";
         if (!$withStopped) $sql .= " WHERE e.stopped_at IS NULL";
         return $this->db->query($sql . " ORDER BY e.start_date DESC, e.id DESC")->fetchAll(PDO::FETCH_ASSOC);
     }
@@ -320,7 +322,7 @@ class ExpenseModel
     }
 
     /** @return array{ok:bool, error?:string, id?:int} */
-    public function addExpense(array $d, ?array $receipt, ?string $receiptName, int $actor): array
+    public function addExpense(array $d, ?array $receipt, ?string $receiptName, int $actor, string $status = 'approved'): array
     {
         $title = trim((string) ($d['title'] ?? ''));
         $amount = round((float) str_replace(',', '', (string) ($d['amount'] ?? 0)), 2);
@@ -331,15 +333,75 @@ class ExpenseModel
         if (!$start) return ['ok' => false, 'error' => 'Choose the date (or the first date for a repeating expense).'];
         if ($end && $end < $start) return ['ok' => false, 'error' => 'The end date is before the start date.'];
         $repeat = isset(self::REPEATS[$d['repeat_every'] ?? '']) ? $d['repeat_every'] : 'once';
-        $this->db->prepare("INSERT INTO expenses (title, category, branch, amount, repeat_every, start_date, end_date, note, receipt_path, receipt_name, receipt_mime, created_by, created_at)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())")
+        $status = in_array($status, ['approved', 'pending'], true) ? $status : 'approved';
+        $this->db->prepare("INSERT INTO expenses (title, category, branch, status, amount, repeat_every, start_date, end_date, note, receipt_path, receipt_name, receipt_mime, created_by, created_at)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())")
             ->execute([mb_substr($title, 0, 200), $this->validCategoryCode((string) ($d['category'] ?? '')),
-                       isset(self::BRANCHES[$d['branch'] ?? '']) ? $d['branch'] : 'general', $amount, $repeat, $start->format('Y-m-d'),
+                       isset(self::BRANCHES[$d['branch'] ?? '']) ? $d['branch'] : 'general', $status, $amount, $repeat, $start->format('Y-m-d'),
                        $repeat === 'once' ? null : ($end ? $end->format('Y-m-d') : null), trim((string) ($d['note'] ?? '')) ?: null,
                        $receipt['path'] ?? null, $receipt ? mb_substr(basename((string) $receiptName), 0, 255) : null, $receipt['mime'] ?? null, $actor]);
         $id = (int) $this->db->lastInsertId();
-        $this->log($actor, 'add', 'expense', $id, ['amount' => $amount, 'repeat' => $repeat]);
+        $this->log($actor, 'add', 'expense', $id, ['amount' => $amount, 'repeat' => $repeat, 'status' => $status]);
         return ['ok' => true, 'id' => $id];
+    }
+
+    /**
+     * A branch admin records one or more expenses that already happened — no approval needed to submit. Each
+     * saved row sits as 'pending' (excluded from accounting totals) until the superadmin approves it.
+     * $titles/$amounts/$categories/$dates/$notes are parallel arrays (one entry per row); a row with no title
+     * or a non-positive amount is skipped. @return array{ok:bool, count:int}
+     */
+    public function addSelfRecordedExpenses(string $branch, array $titles, array $amounts, array $categories, array $dates, array $notes, int $actor): array
+    {
+        $branch = isset(self::BRANCHES[$branch]) ? $branch : 'general';
+        $count = 0;
+        foreach ($titles as $i => $t) {
+            $t = trim((string) $t);
+            $amount = round((float) str_replace(',', '', (string) ($amounts[$i] ?? 0)), 2);
+            if ($t === '' || $amount <= 0) continue;
+            $date = trim((string) ($dates[$i] ?? '')) ?: self::today();
+            $r = $this->addExpense([
+                'title' => $t, 'category' => (string) ($categories[$i] ?? 'other'), 'branch' => $branch,
+                'amount' => $amount, 'repeat_every' => 'once', 'start_date' => $date, 'note' => (string) ($notes[$i] ?? ''),
+            ], null, null, $actor, 'pending');
+            if ($r['ok']) $count++;
+        }
+        return ['ok' => $count > 0, 'count' => $count];
+    }
+
+    /** Expenses a branch admin recorded, waiting for (or already given) the superadmin's decision. */
+    public function selfRecordedExpenses(?int $createdBy = null, int $limit = 100): array
+    {
+        $sql = "SELECT * FROM expenses WHERE request_id IS NULL AND status IN ('pending','declined')" . ($createdBy ? " AND created_by = ?" : "") . " ORDER BY created_at DESC, id DESC LIMIT " . max(1, min(500, $limit));
+        $st = $this->db->prepare($sql);
+        $st->execute($createdBy ? [$createdBy] : []);
+        return $st->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /** Expenses waiting for the superadmin's approval (any branch admin), with who recorded each. */
+    public function pendingSelfRecordedExpenses(): array
+    {
+        return $this->db->query(
+            "SELECT e.*, u.username FROM expenses e LEFT JOIN users u ON u.id = e.created_by WHERE e.status = 'pending' ORDER BY e.created_at ASC, e.id ASC"
+        )->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function countPendingSelfRecordedExpenses(): int
+    {
+        return (int) $this->db->query("SELECT COUNT(*) FROM expenses WHERE status = 'pending'")->fetchColumn();
+    }
+
+    /** Superadmin approves or declines a self-recorded expense. Approving makes it count in the totals. */
+    public function decideSelfRecordedExpense(int $id, bool $approve, string $note, int $actor): array
+    {
+        $st = $this->db->prepare("SELECT * FROM expenses WHERE id = ? AND status = 'pending'");
+        $st->execute([$id]);
+        $x = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$x) return ['ok' => false, 'error' => 'This expense has already been decided, or does not exist.'];
+        $this->db->prepare("UPDATE expenses SET status = ?, decided_by = ?, decided_at = NOW(), decision_note = ? WHERE id = ? AND status = 'pending'")
+            ->execute([$approve ? 'approved' : 'declined', $actor, trim($note) !== '' ? mb_substr(trim($note), 0, 255) : null, $id]);
+        $this->log($actor, $approve ? 'approve' : 'decline', 'expense', $id, ['amount' => $x['amount']]);
+        return ['ok' => true];
     }
 
     /** A repeating expense stops from today (earlier ones stay counted). A one-time expense is deleted. */
@@ -394,7 +456,7 @@ class ExpenseModel
     /** Every expense line in a date range: [date, title, category, branch, amount, expense id]. */
     public function expenseLines(string $from, string $to, ?string $branch = null): array
     {
-        $st = $this->db->prepare("SELECT * FROM expenses WHERE start_date <= ? AND (end_date IS NULL OR end_date >= ?)" . ($branch ? " AND branch = ?" : ""));
+        $st = $this->db->prepare("SELECT * FROM expenses WHERE status = 'approved' AND start_date <= ? AND (end_date IS NULL OR end_date >= ?)" . ($branch ? " AND branch = ?" : ""));
         $st->execute($branch ? [$to, $from, $branch] : [$to, $from]);
         $out = [];
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $e) {

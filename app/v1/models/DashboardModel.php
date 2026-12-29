@@ -138,7 +138,7 @@ class DashboardModel {
         )->fetchAll();
         $total = 0;
         foreach ($rows as $r) {
-            $owed = (float)$r['course_fee'] + ($r['registration_fee_waived'] ? 0 : (float)$r['registration_fee']);
+            $owed = (float)$r['course_fee']; // registration fee is a separate one-time charge, never counted toward course fees owed
             $paid = 0;
             if ($this->tableExists('payments')) {
                 $st = $this->db->prepare("SELECT COALESCE(SUM(amount),0) FROM payments WHERE registration_id=? AND status='approved'");

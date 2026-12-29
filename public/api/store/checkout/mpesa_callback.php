@@ -10,11 +10,21 @@ require_once __DIR__ . '/../../../../app/v1/config/db_connect.php';
 require_once __DIR__ . '/../../../../app/v1/models/OrderModel.php';
 require_once __DIR__ . '/../../../../app/v1/services/MpesaService.php';
 
+$ack = ['ResultCode' => 0, 'ResultDesc' => 'Accepted'];
+
+$mpesaCfg = require __DIR__ . '/../../../../app/v1/config/mpesa.php';
+if (!MpesaService::callbackKeyOk($mpesaCfg)) {
+    error_log('[mpesa callback] rejected: bad or missing ?key=');
+    http_response_code(403);
+    header('Content-Type: application/json');
+    echo json_encode(['ResultCode' => 1, 'ResultDesc' => 'Rejected']);
+    exit;
+}
+
 $raw = file_get_contents('php://input');
 error_log('[mpesa callback] ' . $raw);          // keep a trail while integrating
 
 $body = json_decode($raw, true);
-$ack = ['ResultCode' => 0, 'ResultDesc' => 'Accepted'];
 
 try {
     if (!is_array($body)) {

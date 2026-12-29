@@ -14,6 +14,7 @@ $at = fn(string $rel) => date('Y-m-d\TH:i', strtotime(en_now() . ' ' . $rel));
 $course = (new \Models\CourseModel($db))->getAll(true)[0] ?? null;
 if (!$course) exit("No active course to test with.\n");
 $cid = (int) $course['id'];
+$expectedFee = course_admission_fee($course);
 $ip = '203.0.113.' . random_int(1, 250);
 $K = strtoupper(bin2hex(random_bytes(3)));   // random codes, so a code a real person already used never collides with the test
 $ok(en_installed($db) && $db->query('SELECT 1 FROM enrolment_opening_seats LIMIT 0') !== false, 'migration 101 is applied');
@@ -68,7 +69,7 @@ $ok(!$book(['pay_method' => 'mpesa', 'pay_code' => ('QGH7' . $K), 'phone' => '12
 $r = $book(['pay_method' => 'mpesa', 'pay_code' => strtolower('QGH7' . $K)]);
 $b1 = $r['booking'] ?? []; if (!$r['ok']) echo '       (' . ($r['error'] ?? '') . ")
 ";
-$ok($r['ok'] && $b1['status'] === 'payment_received' && $b1['payment_reference'] === ('QGH7' . $K) && (float) $b1['payment_amount'] === 1500.0, 'valid code: "Payment code received", saved in payment_reference and payment_amount');
+$ok($r['ok'] && $b1['status'] === 'payment_received' && $b1['payment_reference'] === ('QGH7' . $K) && (float) $b1['payment_amount'] === $expectedFee, 'valid code: "Payment code received", saved in payment_reference and payment_amount');
 $ok($b1['payment_status'] === 'unpaid' && $b1['fee_kind'] === 'course_fee_credit', 'not paid until the office confirms; Online counts towards course fees');
 $ok(!($r = $book(['email' => 'tb2@example.invalid', 'phone' => '0722111222', 'pay_method' => 'mpesa', 'pay_code' => ('QGH7' . $K)]))['ok'] && !empty($r['pay_error']), 'the same code is never accepted twice');
 $ok(!empty(($r = $book(['pay_method' => 'bank', 'pay_code' => ('BNK-' . $K)]))['duplicate']), 'same email and phone, same opening: "already booked"');
@@ -130,10 +131,10 @@ $before = (int) $db->query("SELECT COUNT(*) FROM payments WHERE registration_id 
 $origRef = $db->query("SELECT payment_reference FROM registrations WHERE id = $regId")->fetchColumn();
 en_link_booking_on_enrol($db, $regId, 'tb5@example.invalid', $cid);
 $ok(en_booking($db, (int) $b3['id'])['status'] === 'converted' && (int) en_booking($db, (int) $b3['id'])['converted_registration_id'] === $regId, 'enrolling converts the booking and links it to the new student');
-$ok(en_pending_fee_credit($db, $regId) === 1500.0 && (int) $db->query("SELECT COUNT(*) FROM payments WHERE registration_id = $regId")->fetchColumn() === $before, 'the fee waits for approval, and the default first deposit is lower by KES 1,500');
+$ok(en_pending_fee_credit($db, $regId) === $expectedFee && (int) $db->query("SELECT COUNT(*) FROM payments WHERE registration_id = $regId")->fetchColumn() === $before, 'the fee waits for approval, and the default first deposit is lower by the booking fee');
 en_apply_fee_on_approval($db, $regId, 4);
 en_apply_fee_on_approval($db, $regId, 4);
-$ok((int) $db->query("SELECT COUNT(*) FROM payments WHERE registration_id = $regId")->fetchColumn() === $before + 1 && en_pending_fee_credit($db, $regId) === 0.0, 'on approval: one approved payment of KES 1,500 on the student record (not twice)');
+$ok((int) $db->query("SELECT COUNT(*) FROM payments WHERE registration_id = $regId")->fetchColumn() === $before + 1 && en_pending_fee_credit($db, $regId) === 0.0, 'on approval: one approved payment of the booking fee on the student record (not twice)');
 
 // ---- messages ----
 echo "messages\n";

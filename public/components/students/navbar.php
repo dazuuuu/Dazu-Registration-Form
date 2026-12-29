@@ -42,6 +42,10 @@ $hasCertificate = cert_student_has_any((int) ($_SESSION['user_id'] ?? 0));
                     <i class="fas fa-certificate"></i> <span>Certificates</span>
                 </a>
                 <?php endif; ?>
+                <a href="<?php echo url('students/apis/sandbox.php'); ?>"
+                   class="nav-link-sm <?php echo $current_dir === 'apis' ? 'active' : ''; ?>">
+                    <i class="fas fa-flask"></i> <span>API Sandbox</span>
+                </a>
             <?php endif; ?>
         </div>
 
@@ -71,6 +75,9 @@ $hasCertificate = cert_student_has_any((int) ($_SESSION['user_id'] ?? 0));
                             <i class="fas fa-certificate me-2"></i> Certificates
                         </a></li>
                         <?php endif; ?>
+                        <li><a class="dropdown-item" href="<?php echo url('students/apis/sandbox.php'); ?>">
+                            <i class="fas fa-flask me-2"></i> API Sandbox
+                        </a></li>
                         <li><a class="dropdown-item" href="<?php echo url('students/notifications/index.php'); ?>">
                             <i class="fas fa-bell me-2"></i> Notifications
                         </a></li>

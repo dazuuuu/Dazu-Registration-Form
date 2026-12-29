@@ -25,10 +25,14 @@ class PaymentModel {
         return $row ?: null;
     }
 
+    /**
+     * Sum of approved payments counted toward the course fee balance. The booking/registration
+     * fee is a separate, one-time charge and is never counted toward this (or any) course-fee total.
+     */
     public function getTotalApproved(int $registrationId): float {
         $stmt = $this->db->prepare(
             "SELECT COALESCE(SUM(amount), 0) FROM payments
-             WHERE registration_id = :rid AND status = 'approved'"
+             WHERE registration_id = :rid AND status = 'approved' AND category != 'registration_fee'"
         );
         $stmt->execute([':rid' => $registrationId]);
         return (float) $stmt->fetchColumn();
@@ -92,18 +96,19 @@ class PaymentModel {
     /**
      * Record the initial payment at registration approval (already verified by admin).
      */
-    public function recordInitial(int $registrationId, float $amount, string $payerReference, int $adminId, string $receiptNo, string $receiptHtml): int {
+    public function recordInitial(int $registrationId, float $amount, string $payerReference, int $adminId, string $receiptNo, string $receiptHtml, string $category = 'course_fee'): int {
         $stmt = $this->db->prepare(
-            "INSERT INTO payments (registration_id, amount, payer_reference, status, recorded_by, reviewed_by, reviewed_at, receipt_no, receipt_html, notes)
-             VALUES (:rid, :amount, :ref, 'approved', :admin, :admin, NOW(), :receipt, :html, 'Initial registration payment')"
+            "INSERT INTO payments (registration_id, amount, category, payer_reference, status, recorded_by, reviewed_by, reviewed_at, receipt_no, receipt_html, notes)
+             VALUES (:rid, :amount, :category, :ref, 'approved', :admin, :admin, NOW(), :receipt, :html, 'Initial registration payment')"
         );
         $stmt->execute([
-            ':rid'     => $registrationId,
-            ':amount'  => $amount,
-            ':ref'     => $payerReference,
-            ':admin'   => $adminId,
-            ':receipt' => $receiptNo,
-            ':html'    => $receiptHtml,
+            ':rid'      => $registrationId,
+            ':amount'   => $amount,
+            ':category' => $category,
+            ':ref'      => $payerReference,
+            ':admin'    => $adminId,
+            ':receipt'  => $receiptNo,
+            ':html'     => $receiptHtml,
         ]);
         return (int) $this->db->lastInsertId();
     }
@@ -112,17 +117,18 @@ class PaymentModel {
      * Admin manually records a payment against a student's enrolment (e.g. cash paid in person).
      * Recorded as already-approved since the admin is the one entering it.
      */
-    public function recordManual(int $registrationId, float $amount, string $payerReference, int $adminId, ?string $notes = null): int {
+    public function recordManual(int $registrationId, float $amount, string $payerReference, int $adminId, ?string $notes = null, string $category = 'course_fee'): int {
         $stmt = $this->db->prepare(
-            "INSERT INTO payments (registration_id, amount, payer_reference, status, recorded_by, reviewed_by, reviewed_at, notes)
-             VALUES (:rid, :amount, :ref, 'approved', :admin, :admin, NOW(), :notes)"
+            "INSERT INTO payments (registration_id, amount, category, payer_reference, status, recorded_by, reviewed_by, reviewed_at, notes)
+             VALUES (:rid, :amount, :category, :ref, 'approved', :admin, :admin, NOW(), :notes)"
         );
         $stmt->execute([
-            ':rid'    => $registrationId,
-            ':amount' => $amount,
-            ':ref'    => trim($payerReference) !== '' ? trim($payerReference) : 'Recorded by admin',
-            ':admin'  => $adminId,
-            ':notes'  => $notes !== null && trim($notes) !== '' ? trim($notes) : null,
+            ':rid'      => $registrationId,
+            ':amount'   => $amount,
+            ':category' => $category,
+            ':ref'      => trim($payerReference) !== '' ? trim($payerReference) : 'Recorded by admin',
+            ':admin'    => $adminId,
+            ':notes'    => $notes !== null && trim($notes) !== '' ? trim($notes) : null,
         ]);
         return (int) $this->db->lastInsertId();
     }

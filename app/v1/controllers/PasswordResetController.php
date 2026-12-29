@@ -56,7 +56,8 @@ class PasswordResetController {
             $recipientName,
             $otpData['otp'],
             $this->roleLabel($user['role_name'] ?? 'user'),
-            $this->resetModel->getOtpTtlMinutes()
+            $this->resetModel->getOtpTtlMinutes(),
+            (string) ($profile['phone'] ?? '')
         );
 
         if (empty($mailResult['ok'])) {

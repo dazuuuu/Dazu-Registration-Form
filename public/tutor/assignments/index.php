@@ -69,14 +69,48 @@ $tabCount['templates'] = count($templatesMine = $am->listAll($tutorId, false, tr
 $tabCount['all'] = count(array_filter($all, fn($x) => $x['status'] !== 'archived'));
 $list = $tab === 'students' ? [] : ($tab === 'templates' ? $templatesMine : array_filter($all, fn($x) => $tab === 'all' ? $x['status'] !== 'archived' : $tabOf($x) === $tab));
 $shared = $tab === 'templates' ? $am->sharedTemplates() : [];
+$groupByStudent = !in_array($tab, ['students', 'templates'], true);
 $groups = [];
-foreach ($list as $a) {
-    $groups[(int) $a['course_id']]['title'] = $a['course_title'] ?: 'No course';
-    $groups[(int) $a['course_id']]['items'][] = $a;
+if ($groupByStudent) {
+    // Every assignment issued, grouped by the student it was issued to (one section per student) instead of
+    // by course — the same assignment can appear under more than one student when it was given to several.
+    $roster = $am->tutorStudents($tutorId);
+    $byAssignment = [];
+    if ($list) {
+        // array_filter() above keeps the original (non-sequential) keys, so this must be re-indexed with
+        // array_values() before being handed to PDO — a positional "?" bind needs a plain 0..n-1 array, or
+        // some values silently have no matching placeholder ("Invalid parameter number").
+        $ids = array_values(array_map(fn($a) => (int) $a['id'], $list));
+        $in = implode(',', array_fill(0, count($ids), '?'));
+        $st = $pdo->prepare("SELECT assignment_id, student_user_id FROM tutor_assignment_recipients WHERE assignment_id IN ($in) AND removed_at IS NULL");
+        $st->execute($ids);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $byAssignment[(int) $r['assignment_id']][] = (int) $r['student_user_id'];
+    }
+    foreach ($list as $a) {
+        foreach ($byAssignment[(int) $a['id']] ?? [] as $uid) {
+            $s = $roster[$uid] ?? null;
+            $groups[$uid]['title'] = $s ? $s['full_name'] . ' · ' . $s['registration_no'] : 'Student #' . $uid;
+            $groups[$uid]['uid'] = $uid;
+            $groups[$uid]['items'][] = $a;
+        }
+    }
+    uasort($groups, fn($x, $y) => strcasecmp($x['title'], $y['title']));
+    $studentQ = trim((string) ($_GET['q'] ?? ''));
+    if ($studentQ !== '') $groups = array_filter($groups, fn($g) => stripos($g['title'], $studentQ) !== false);
+} else {
+    foreach ($list as $a) {
+        $groups[(int) $a['course_id']]['title'] = $a['course_title'] ?: 'No course';
+        $groups[(int) $a['course_id']]['items'][] = $a;
+    }
 }
 $page_title = 'Assignments';
 ob_start();
 ?>
+<style>
+.asg-grp-head{cursor:pointer}
+.asg-grp-chev{transition:transform .15s ease}
+.asg-grp-chev.asg-grp-collapsed{transform:rotate(-90deg)}
+</style>
 <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
     <div class="small text-muted">Assignments are taken in order. The next one opens for a student when they submit the one before it.</div>
     <div class="d-flex gap-2 flex-wrap">
@@ -99,6 +133,16 @@ ob_start();
 <div class="asg-tabs d-flex flex-wrap gap-1 mb-3">
     <?php foreach ($tabs as $k => $lbl): ?><a href="?tab=<?php echo $k; ?>" class="btn btn-sm <?php echo $tab === $k ? 'btn-brand' : 'btn-light'; ?>"><?php echo $lbl; ?><?php echo !empty($tabCount[$k]) ? ' ' . (int) $tabCount[$k] : ''; ?></a><?php endforeach; ?>
 </div>
+<?php if ($groupByStudent): ?>
+<form method="GET" class="mb-3" style="max-width:320px">
+    <input type="hidden" name="tab" value="<?php echo asg_e($tab); ?>">
+    <div class="input-group input-group-sm">
+        <span class="input-group-text bg-white"><i class="fas fa-search text-muted"></i></span>
+        <input type="search" name="q" class="form-control" value="<?php echo asg_e($studentQ ?? ''); ?>" placeholder="Search by student name…">
+        <?php if (($studentQ ?? '') !== ''): ?><a class="btn btn-outline-secondary" href="?tab=<?php echo asg_e($tab); ?>">Clear</a><?php endif; ?>
+    </div>
+</form>
+<?php endif; ?>
 <?php if ($tab === 'templates'): ?>
 <div class="card-tutor p-3 mb-3"><h6 class="fw-bold mb-1">Template library</h6><div class="small text-muted mb-2">Yours, and templates shared by Dazu. Use one to start a new draft.</div>
     <?php if (!$templatesMine && !$shared): ?><div class="small text-muted">No templates yet. Open any assignment and press Save as template.</div><?php endif; ?>
@@ -126,22 +170,28 @@ ob_start();
     $sbEmpty = 'No students are assigned to you yet.';
     require __DIR__ . '/../../components/assignments/by_student.php';
 elseif (!$groups): ?>
-<div class="card-tutor"><div class="as-empty"><i class="fas fa-file-pen"></i><?php echo $tab === 'all' ? 'No assignments yet. Press New assignment to create the first one.' : 'Nothing here.'; ?></div></div>
+<div class="card-tutor"><div class="as-empty"><i class="fas fa-file-pen"></i><?php echo !empty($studentQ) ? 'No student matches "' . asg_e($studentQ) . '".' : ($tab === 'all' ? 'No assignments yet. Press New assignment to create the first one.' : 'Nothing here.'); ?></div></div>
 <?php endif; ?>
 
+<?php if ($groupByStudent && count($groups) > 1): ?>
+<div class="d-flex flex-wrap justify-content-end gap-2 mb-2">
+    <button type="button" class="btn btn-sm btn-outline-secondary" id="asgCollapseAll">Minimize all</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" id="asgExpandAll">Expand all</button>
+</div>
+<?php endif; ?>
 <?php foreach ($groups as $cid => $g): ?>
 <div class="card-tutor mb-3">
-    <div class="head d-flex justify-content-between flex-wrap gap-2">
-        <span><i class="fas fa-book-open me-1"></i><?php echo asg_e($g['title']); ?> <span class="small fw-normal">· <?php echo count($g['items']); ?> assignment<?php echo count($g['items']) > 1 ? 's' : ''; ?></span></span>
-        <?php if (!$showArchived): ?><a class="small" href="progress.php?course=<?php echo $cid; ?>">Progress grid →</a><?php endif; ?>
+    <div class="head d-flex justify-content-between flex-wrap gap-2<?php echo $groupByStudent ? ' asg-grp-head' : ''; ?>" <?php echo $groupByStudent ? 'data-bs-toggle="collapse" data-bs-target="#asgGrp' . (int) $cid . '" role="button"' : ''; ?>>
+        <span><?php if ($groupByStudent): ?><i class="fas fa-chevron-down asg-grp-chev me-1"></i><?php endif; ?><i class="fas fa-<?php echo $groupByStudent ? 'user' : 'book-open'; ?> me-1"></i><?php echo asg_e($g['title']); ?> <span class="small fw-normal">· <?php echo count($g['items']); ?> assignment<?php echo count($g['items']) > 1 ? 's' : ''; ?></span></span>
+        <?php if (!$showArchived): ?><a class="small" href="<?php echo $groupByStudent ? '../progress/student.php?u=' . (int) $g['uid'] : 'progress.php?course=' . $cid; ?>" onclick="event.stopPropagation()">Progress <?php echo $groupByStudent ? '' : 'grid '; ?>→</a><?php endif; ?>
     </div>
-    <div class="table-responsive">
+    <div class="table-responsive<?php echo $groupByStudent ? ' collapse show' : ''; ?>" <?php echo $groupByStudent ? 'id="asgGrp' . (int) $cid . '"' : ''; ?>>
     <table class="table align-middle mb-0">
-        <thead><tr><th style="width:32px"></th><th>#</th><th>Assignment</th><th>Due</th><th>Students</th><th>Work</th><th></th></tr></thead>
-        <tbody data-reorder="<?php echo $tab === 'all' ? '1' : ''; ?>">
+        <thead><tr><?php if (!$groupByStudent): ?><th style="width:32px"></th><?php endif; ?><th>#</th><th>Assignment</th><th>Due</th><th>Students</th><th>Work</th><th></th></tr></thead>
+        <tbody data-reorder="<?php echo (!$groupByStudent && $tab === 'all') ? '1' : ''; ?>">
         <?php foreach ($g['items'] as $a): ?>
-            <tr data-id="<?php echo (int) $a['id']; ?>" <?php echo $tab === 'all' ? 'draggable="true"' : ''; ?>>
-                <td><?php if ($tab === 'all'): ?><i class="fas fa-grip-vertical asg-drag" title="Drag to reorder"></i><?php endif; ?></td>
+            <tr data-id="<?php echo (int) $a['id']; ?>" <?php echo (!$groupByStudent && $tab === 'all') ? 'draggable="true"' : ''; ?>>
+                <?php if (!$groupByStudent): ?><td><?php if ($tab === 'all'): ?><i class="fas fa-grip-vertical asg-drag" title="Drag to reorder"></i><?php endif; ?></td><?php endif; ?>
                 <td class="fw-semibold"><?php echo $tab === 'templates' ? '' : ((['weekly' => 'W', 'monthly' => 'M'][$a['kind'] ?? 'daily'] ?? 'A') . $am->number($a)); ?></td>
                 <td style="min-width:200px">
                     <a href="view.php?id=<?php echo (int) $a['id']; ?>" class="fw-semibold text-decoration-none"><?php echo asg_e($a['title']); ?></a>
@@ -211,6 +261,24 @@ document.querySelectorAll('tbody[data-reorder="1"]').forEach(function (body) {
         var r = over.getBoundingClientRect();
         body.insertBefore(dragging, (e.clientY - r.top) > r.height / 2 ? over.nextSibling : over);
     });
+});
+
+// Minimize/expand a student's section, and "Minimize all" / "Expand all".
+document.querySelectorAll('.asg-grp-head').forEach(function (head) {
+    var target = document.querySelector(head.dataset.bsTarget);
+    if (!target) return;
+    var chev = head.querySelector('.asg-grp-chev');
+    var sync = function () { if (chev) chev.classList.toggle('asg-grp-collapsed', !target.classList.contains('show')); };
+    sync();
+    target.addEventListener('shown.bs.collapse', sync);
+    target.addEventListener('hidden.bs.collapse', sync);
+});
+var asgCollapseAll = document.getElementById('asgCollapseAll'), asgExpandAll = document.getElementById('asgExpandAll');
+if (asgCollapseAll) asgCollapseAll.addEventListener('click', function () {
+    document.querySelectorAll('.table-responsive.collapse.show').forEach(function (el) { bootstrap.Collapse.getOrCreateInstance(el).hide(); });
+});
+if (asgExpandAll) asgExpandAll.addEventListener('click', function () {
+    document.querySelectorAll('.table-responsive.collapse:not(.show)').forEach(function (el) { bootstrap.Collapse.getOrCreateInstance(el).show(); });
 });
 </script>
 JS;

@@ -82,7 +82,7 @@ foreach ($rows as $p) {
 try {
     $rows = $pdo->query(
         "SELECT r.id, r.full_name, r.registration_no, r.course_fee, r.registration_fee, r.registration_fee_waived, c.title AS course_title,
-                (SELECT COALESCE(SUM(p.amount),0) FROM payments p WHERE p.registration_id = r.id AND p.status = 'approved') AS paid
+                (SELECT COALESCE(SUM(p.amount),0) FROM payments p WHERE p.registration_id = r.id AND p.status = 'approved' AND p.category != 'registration_fee') AS paid
          FROM registrations r LEFT JOIN courses c ON c.id = r.course_id WHERE r.status = 'approved'"
     )->fetchAll();
 } catch (Throwable $e) { $rows = []; }

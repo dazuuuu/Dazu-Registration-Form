@@ -259,7 +259,7 @@ class CourseModel {
 
     /** Set a course's qualification; '' / null means automatic (by duration). Silently skipped until migration 050 is applied. */
     public function setQualification(int $id, ?string $qualification): bool {
-        $q = in_array($qualification, ['certificate', 'diploma'], true) ? $qualification : null;
+        $q = in_array($qualification, ['certificate', 'diploma', 'short_course'], true) ? $qualification : null;
         try {
             $ok = $this->db->prepare('UPDATE courses SET qualification = ? WHERE id = ?')->execute([$q, $id]);
             if ($ok) {

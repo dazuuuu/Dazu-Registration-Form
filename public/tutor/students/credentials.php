@@ -48,10 +48,12 @@ if (!$r['ok']) {
     SessionModel::setFlash('error', htmlspecialchars($r['error']));
 } else {
     $mail = (new StudentNotifier($pdo, null, true))->sendCredentials($reg, $r['temp_password']);
-    if (!empty($mail['ok'])) {
-        SessionModel::setFlash('success', 'New sign-in details emailed to ' . htmlspecialchars($reg['full_name']) . ' (' . htmlspecialchars($reg['email']) . ').');
+    if (!empty($mail['ok']) || !empty($mail['sms_ok'])) {
+        SessionModel::setFlash('success', !empty($mail['ok'])
+            ? 'New sign-in details emailed to ' . htmlspecialchars($reg['full_name']) . ' (' . htmlspecialchars($reg['email']) . ').'
+            : 'The email did not send, but the sign-in details were sent to ' . htmlspecialchars($reg['full_name']) . ' by SMS.');
     } else {
-        SessionModel::setFlash('error', 'The email did not send (' . htmlspecialchars((string) ($mail['message'] ?? 'unknown error')) . '). Give '
+        SessionModel::setFlash('error', 'Neither the email nor the SMS could be sent (' . htmlspecialchars((string) ($mail['message'] ?? 'unknown error')) . '). Give '
             . htmlspecialchars($reg['full_name']) . ' these details yourself — Username: <strong>' . htmlspecialchars($r['username'] ?: $reg['email'])
             . '</strong> · Temporary password: <strong>' . htmlspecialchars($r['temp_password']) . '</strong>');
     }

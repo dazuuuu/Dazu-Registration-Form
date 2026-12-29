@@ -1,0 +1,68 @@
+.journal {
+  min-height: 80svh;
+  background: radial-gradient(ellipse at 50% 38%, #48587c, #34405d 58%, #1c2236);
+  color: white;
+  padding: clamp(2rem, 5vh, 5rem) 0;
+  text-align: center;
+  overflow: hidden;
+}
+.journal [hidden] { display: none !important; }
+.journal header { display: grid; gap: .4rem; justify-items: center; margin: 0 auto 2rem; }
+.journal h1 { font-size: clamp(1.65rem, 3vw, 2.6rem); font-weight: 650; letter-spacing: -.035em; line-height: 1.2; }
+.journal header p { font-size: .9rem; color: #dce2f1; }
+.journal-options, .book-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .6rem; }
+.journal-options { margin-top: .55rem; }
+.journal select { background: #25304a; border: 1px solid #ffffff42; border-radius: 2rem; font-size: .82rem; padding: .42rem .85rem; max-width: 45vw; cursor: pointer; }
+.book {
+  position: relative;
+  width: min(53vw, 68svh, 800px);
+  aspect-ratio: 1.2;
+  margin: auto;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  isolation: isolate;
+  --radius: clamp(10px, 1.5vw, 22px);
+}
+.book img { width: 100%; height: 100%; max-width: none; object-fit: cover; pointer-events: none; }
+.leaves, .leaves button, .spread, .spread > img, .spread::after {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius);
+}
+.leaves button, .spread { width: 100%; height: 100%; background: #e6dfd3; box-shadow: 0 10px 28px #0b102955, 0 0 0 1px #fff4; }
+.leaves button { overflow: hidden; }
+.leaves button:hover { filter: brightness(1.14); }
+.spread { perspective: 1300px; cursor: pointer; }
+.spread::after {
+  content: "";
+  background: linear-gradient(90deg, transparent 40%, #0001 48%, #1114 49.9%, #fff3 50.2%, transparent 57%);
+  pointer-events: none;
+}
+.half { position: absolute; top: 0; height: 100%; width: 50%; overflow: hidden; backface-visibility: hidden; }
+.half.left { left: 0; transform-origin: right center; border-radius: var(--radius) 0 0 var(--radius); }
+.half.right { right: 0; transform-origin: left center; border-radius: 0 var(--radius) var(--radius) 0; }
+.half img { width: 200%; }
+.half.right img { margin-left: -100%; }
+.book-tools { margin-top: 2rem; }
+.journal .book-tools button, .photo-view button {
+  display: grid; place-items: center; width: 44px; height: 44px;
+  font-size: 1.4rem; border-radius: 50%; background: #edf1f9; color: #202841;
+}
+.book-tools button:hover, .book-tools button[aria-expanded=true] { background: #b4d2ff; }
+.book-tools output { min-width: 5rem; font-variant-numeric: tabular-nums; }
+#photo-grid, .journal-videos {
+  display: grid; width: min(92%, 1100px); margin: 2rem auto;
+  grid-template-columns: repeat(auto-fill, minmax(min(145px, 40vw), 1fr)); gap: 12px;
+}
+#photo-grid img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 12px; }
+#photo-grid a[aria-current] { outline: 3px solid white; outline-offset: 2px; border-radius: 12px; }
+.journal-videos { grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); }
+.journal-videos :is(video,iframe) { aspect-ratio: 16/9; width: 100%; border-radius: 16px; background: #141a29; }
+.photo-view { margin: auto; padding: 0; background: transparent; }
+.photo-view::backdrop { background: #0c1327eb; }
+.photo-view img { max-height: 90svh; max-width: 94vw; object-fit: contain; }
+.photo-view button { position: absolute; right: 10px; top: 10px; }
+@media (max-width: 720px) {
+  .book { width: 72vw; aspect-ratio: 4/5; }
+  .journal { min-height: 0; }
+}

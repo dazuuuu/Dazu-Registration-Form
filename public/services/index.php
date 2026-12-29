@@ -326,7 +326,7 @@ if ($search) {
     .page-hero { padding: var(--space-12) 0 var(--space-10); }
   }
   </style>
-</head>
+<?php require __DIR__ . '/../components/public/scroll_motion.php'; ?></head>
 <body>
 
 <?php include __DIR__ . '/../components/public/navbar.php'; ?>
@@ -440,7 +440,7 @@ if ($search) {
 
         <?php else: ?>
           <?php foreach ($services as $i => $service): ?>
-            <article class="service-card reveal reveal-delay-<?php echo ($i % 4) + 1; ?>">
+            <article class="service-card">
 
               <div class="service-thumb">
                 <?php if (!empty($service['cover_image'])): ?>
@@ -482,17 +482,7 @@ if ($search) {
 <?php include __DIR__ . '/../components/public/footer.php'; ?>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-<script>
-// Scroll reveal
-(function () {
-  const io = new IntersectionObserver(entries => {
-    entries.forEach(e => {
-      if (e.isIntersecting) { e.target.classList.add('is-visible'); io.unobserve(e.target); }
-    });
-  }, { threshold: 0.08 });
-  document.querySelectorAll('.reveal').forEach(el => io.observe(el));
-})();
-</script>
+
 
 </body>
 </html>

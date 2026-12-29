@@ -1,0 +1,20 @@
+Use this exact pattern. Save as .txt (recommended) or .docx (Word is fine too, as long as these lines are plain
+paragraphs — no tables, no text boxes). Delete this instruction block and these example questions before
+adding your own; the system ignores any line that isn't a "Q..." or "A)/B)/C)..." line, so you can leave
+blank lines between questions for readability.
+
+Types: mcq (one correct answer), multi_select (one or more correct answers), short (typed answer, you grade
+it yourself after submission). Mark every correct option with a trailing "*".
+
+Q1. What does HTML stand for? [TYPE: mcq]
+A) HyperText Markup Language *
+B) High-level Text Markup Language
+C) Home Tool for Managing Links
+
+Q2. Which of these are JavaScript data types? [TYPE: multi_select]
+A) String *
+B) Boolean *
+C) Function *
+D) Spreadsheet
+
+Q3. Briefly explain what an API is. [TYPE: short]

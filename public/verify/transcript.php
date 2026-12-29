@@ -25,7 +25,7 @@ if (preg_match('/^[a-f0-9]{40}$/', $t)) {
 <style>body{margin:0;background:#f0f0f0;font-family:Poppins,system-ui,sans-serif;color:#373435}main{max-width:440px;margin:0 auto;padding:28px 16px;text-align:center}
 .b{display:inline-block;background:#e4f2dd;color:#2f7a14;font-weight:700;border-radius:999px;padding:6px 14px;font-size:13px}.box{background:#fff;border-radius:14px;margin-top:18px;padding:16px;text-align:left;font-size:14px}
 .k{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#6b7067;margin-top:10px}.k:first-child{margin-top:0}.v{font-weight:600}
-.w{width:64px;height:64px;border-radius:50%;background:#fde2e2;display:flex;align-items:center;justify-content:center;margin:20px auto 12px;font-size:30px;color:#b91c1c}</style></head><body><main>
+.w{width:64px;height:64px;border-radius:50%;background:#fde2e2;display:flex;align-items:center;justify-content:center;margin:20px auto 12px;font-size:30px;color:#b91c1c}</style><?php require __DIR__ . '/../components/public/scroll_motion.php'; ?></head><body><main>
 <?php if ($row): ?>
   <span class="b">&#10003; Verified academic transcript</span>
   <h1 style="font-size:20px;margin:16px 0 2px"><?php echo $e(mb_strtoupper(trim($row['other_names'] . ' ' . $row['surname']))); ?></h1>

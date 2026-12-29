@@ -240,12 +240,12 @@ if (!function_exists('en_installed')) {
                 $chk = $db->prepare("SELECT 1 FROM enrolment_bookings WHERE reference = ?");
                 $chk->execute([$ref]);
             } while ($chk->fetchColumn());
-            $cfg = en_cfg($db);
+            $fee = course_admission_fee($course);
             $db->prepare("INSERT INTO enrolment_bookings (opening_id, course_id, reference, full_name, email, phone, phone2, study_mode, campus, class_time, consent, source, status, payment_status,
                               payment_amount, payment_reference, pay_method, fee_kind, token_salt, ip, created_at)
                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, 'unpaid', ?, ?, ?, ?, ?, ?, ?)")
                ->execute([(int) $o['id'], $courseId, $ref, mb_substr($name, 0, 150), $email, $phone, $phone2, $mode, $campus ?: null, $time, en_source(),
-                          $full ? 'waiting' : 'payment_received', $full ? null : $cfg['booking_fee'], $full ? null : $pay['code'], $full ? null : (string) $in['pay_method'],
+                          $full ? 'waiting' : 'payment_received', $full ? null : $fee, $full ? null : $pay['code'], $full ? null : (string) $in['pay_method'],
                           $full ? null : en_fee_kind($mode), bin2hex(random_bytes(16)), $ip, en_now()]);
             $id = (int) $db->lastInsertId();
             $db->commit();

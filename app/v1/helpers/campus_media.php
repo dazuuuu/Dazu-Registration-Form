@@ -1,11 +1,13 @@
 <?php
 
 require_once __DIR__ . '/../models/CampusMediaModel.php';
+require_once __DIR__ . '/../models/GalleryModel.php';
 
 if (!function_exists('campus_media_for_homepage')) {
-    function campus_media_for_homepage(PDO $pdo, int $limit = 8): array
+    /** The homepage "Campus Photography" preview is fed from the School Gallery (admin/gallery), not the older campus_media table. */
+    function campus_media_for_homepage(PDO $pdo, int $limit = 7): array
     {
-        return (new CampusMediaModel($pdo))->getAll('active', $limit, 0);
+        return (new GalleryModel($pdo))->getItems(['status' => 'active', 'media_type' => 'image', 'limit' => $limit]);
     }
 }
 

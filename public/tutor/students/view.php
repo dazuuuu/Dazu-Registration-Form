@@ -10,6 +10,7 @@ require_once __DIR__ . '/../../../app/v1/models/SubmissionModel.php';
 require_once __DIR__ . '/../../../app/v1/models/TutorCourseModel.php';
 require_once __DIR__ . '/../../../app/v1/services/CertificateService.php';
 require_once __DIR__ . '/../../../app/v1/services/RecommendationService.php';
+require_once __DIR__ . '/../../../app/v1/helpers/guardian_contact.php';
 
 use Models\Connection;
 use Models\TutorModel;
@@ -46,7 +47,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         header('Location: ' . $self); exit();
     }
     $action = $_POST['action'] ?? '';
-    if ($action === 'studies_completed') {
+    if ($action === 'update_parent_contact') {
+        $r = guardian_contact_save($pdo, $student, $_POST['parent_phone'] ?? '', $_POST['parent_email'] ?? '');
+        SessionModel::setFlash($r['ok'] ? 'success' : 'error', $r['ok'] ? 'Parent/guardian contact updated.' : $r['error']);
+        header('Location: ' . $self . '#guardian'); exit();
+    } elseif ($action === 'studies_completed') {
         $tc->setStudiesCompleted($regId, !empty($_POST['completed']), (int) $_SESSION['user_id']);
         SessionModel::setFlash('success', !empty($_POST['completed']) ? 'Marked as studies completed.' : 'Studies marked as not completed.');
     } elseif ($action === 'finish_course') {
@@ -121,6 +126,7 @@ foreach ($mp['modules'] as $m) {
 
 $progress = (new ProgressModel($pdo))->getProgress($regId, (int)$student['course_id']);
 $legacySubs = array_filter((new SubmissionModel($pdo))->getForRegistration($regId), fn($s) => $s['submission_type'] !== 'module');
+$guardian = guardian_contact_get($pdo, $regId);
 $page_title = $student['full_name'];
 ob_start();
 ?>
@@ -152,6 +158,21 @@ ob_start();
     </form>
     </div>
 </div></div>
+
+<div class="card-tutor mb-3" id="guardian">
+    <div class="head"><i class="fas fa-user-shield me-1"></i>Parent/guardian contact</div>
+    <div class="p-3">
+        <?php if (empty($guardian['parent_phone'])): ?>
+        <div class="alert alert-warning mb-3"><i class="fas fa-triangle-exclamation me-1"></i>No parent/guardian phone number is on file for this student. Payment receipt SMS messages and fee reminders cannot reach their parent/guardian until it's added — either you or the student can fill it in.</div>
+        <?php endif; ?>
+        <form method="POST" class="row g-2">
+            <?php echo csrf_field(); ?><input type="hidden" name="action" value="update_parent_contact">
+            <div class="col-sm-6"><label class="form-label small">Parent/guardian phone</label><input type="text" name="parent_phone" class="form-control" value="<?php echo htmlspecialchars((string)$guardian['parent_phone'], ENT_QUOTES); ?>"></div>
+            <div class="col-sm-6"><label class="form-label small">Parent/guardian email</label><input type="email" name="parent_email" class="form-control" value="<?php echo htmlspecialchars((string)$guardian['parent_email'], ENT_QUOTES); ?>"></div>
+            <div class="col-12"><button class="btn btn-primary">Save parent contact</button></div>
+        </form>
+    </div>
+</div>
 
 <?php if (sl_installed($pdo)): ?>
 <div class="card-tutor mb-3">

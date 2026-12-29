@@ -47,7 +47,30 @@ class RegistrationModel {
     }
 
     public static function registrationFeeFor(string $studyMode): int {
-        return $studyMode === 'physical' ? self::REG_FEE_PHYSICAL : self::REG_FEE_ONLINE;
+        if ($studyMode !== 'physical') return self::REG_FEE_ONLINE;   // online stays waived
+        try {
+            require_once __DIR__ . '/SettingModel.php';
+            $v = (new \SettingModel(Connection::getInstance()->getConnection()))->get('registration_fee_amount');
+            return $v !== null && $v !== '' ? max(0, (int) $v) : 1500;
+        } catch (\Throwable $e) {
+            return 1500;
+        }
+    }
+
+    /** Re-splits this registration's existing course_fee over a new number of months.
+     *  Only valid for payment_plan = 'monthly'. Never touches course_fee itself —
+     *  the total a student owes stays identical, only the monthly amount changes. */
+    public function updateDuration(int $registrationId, int $months): array {
+        $months = max(1, $months);
+        $st = $this->db->prepare("SELECT course_fee, payment_plan FROM registrations WHERE id = ?");
+        $st->execute([$registrationId]);
+        $row = $st->fetch(\PDO::FETCH_ASSOC);
+        if (!$row) return ['ok' => false, 'error' => 'Registration not found.'];
+        if ($row['payment_plan'] !== 'monthly') return ['ok' => false, 'error' => 'Custom duration only applies to the monthly payment plan.'];
+        $calc = self::calculateInstallments((float) $row['course_fee'], 'monthly', $months);
+        $this->db->prepare("UPDATE registrations SET installment_count = ?, installment_amount = ? WHERE id = ?")
+            ->execute([$calc['count'], $calc['amount'], $registrationId]);
+        return ['ok' => true, 'count' => $calc['count'], 'amount' => $calc['amount']];
     }
 
     /**

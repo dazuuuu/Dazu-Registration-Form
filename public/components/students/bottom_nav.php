@@ -9,6 +9,7 @@ $tabs = [
     ['dir' => 'payments',  'href' => url('students/payments/index.php'),  'icon' => 'fa-wallet', 'label' => 'Finance'],
     ['dir' => 'resources', 'href' => url('students/resources/index.php'), 'icon' => 'fa-folder-open', 'label' => 'Resources'],
     ['dir' => 'documents', 'href' => url('students/documents/index.php'), 'icon' => 'fa-id-card', 'label' => 'Docs'],
+    ['dir' => 'apis',      'href' => url('students/apis/sandbox.php'),    'icon' => 'fa-flask', 'label' => 'API'],
 ];
 require_once __DIR__ . '/../../../app/v1/models/Connection.php';
 require_once __DIR__ . '/../../../app/v1/services/CertificateService.php';

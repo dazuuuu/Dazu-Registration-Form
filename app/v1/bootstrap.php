@@ -55,6 +55,11 @@ spl_autoload_register(function ($class) {
 if (session_status() === PHP_SESSION_NONE) {
     // Session cookies only: closing the browser drops them (see helpers/session_guard.php for idle/close logout).
     ini_set('session.cookie_lifetime', '0');
+    // Mark the cookie secure whenever the request actually arrived over HTTPS (directly, or via a proxy/load
+    // balancer that sets the standard forwarded-proto header) — never force it, so local HTTP dev still works.
+    $dazuIsHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || (int) ($_SERVER['SERVER_PORT'] ?? 0) === 443
+        || strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
     // A student- or tutor-portal preview (admin menu) lives in its own session; its cookie only ever travels to
     // /students/ (DAZUPREVIEW), /tutor/ (DAZUPREVIEWT) or /intern/ (DAZUPREVIEWI).
     $defaultSessionName = session_name();
@@ -63,7 +68,7 @@ if (session_status() === PHP_SESSION_NONE) {
         $previewBase = (defined('WEB_ROOT') ? rtrim(WEB_ROOT, '/') : '') . $previewDir;
         if (!empty($_COOKIE[$previewCookie]) && ($reqPath === $previewBase || strpos($reqPath, $previewBase . '/') === 0)) {
             session_name($previewCookie);
-            session_set_cookie_params(['path' => $previewBase . '/', 'httponly' => true, 'samesite' => 'Lax']);
+            session_set_cookie_params(['path' => $previewBase . '/', 'httponly' => true, 'samesite' => 'Lax', 'secure' => $dazuIsHttps]);
             session_start();
             if (!empty($_SESSION['logged_in']) && !empty($_SESSION['preview'])) {
                 break;
@@ -76,7 +81,7 @@ if (session_status() === PHP_SESSION_NONE) {
             unset($_COOKIE[$previewCookie]);
             session_name($defaultSessionName);
             session_id((string) ($_COOKIE[$defaultSessionName] ?? session_create_id()));
-            session_set_cookie_params(['path' => '/', 'httponly' => true, 'samesite' => 'Lax']);
+            session_set_cookie_params(['path' => '/', 'httponly' => true, 'samesite' => 'Lax', 'secure' => $dazuIsHttps]);
             break;
         }
     }

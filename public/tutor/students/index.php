@@ -20,9 +20,11 @@ $students = $tutorModel->getStudentsForTutor((int)$tutor['id']);
 $tc = new TutorCourseModel($pdo);
 
 $certs = [];
+$guardianPhones = [];
 if ($students) {
     $ids = implode(',', array_map(fn($s) => (int) $s['id'], $students));
     $certs = $pdo->query("SELECT registration_id, certificate_no FROM certificates WHERE status <> 'withdrawn' AND registration_id IN ($ids)")->fetchAll(\PDO::FETCH_KEY_PAIR);
+    $guardianPhones = $pdo->query("SELECT registration_id, parent_phone FROM sms_students WHERE registration_id IN ($ids)")->fetchAll(\PDO::FETCH_KEY_PAIR);
 }
 // Finished students (completed or certified) move to Previous students; paused ones leave the list (the admin can resume them).
 $tsDone = [];
@@ -76,6 +78,14 @@ ob_start();
     <a href="<?php echo url('tutor/students/' . ($tsView === 'previous' ? 'index.php' : 'previous.php')); ?>" class="btn btn-sm btn-outline-secondary"><i class="fas fa-<?php echo $tsView === 'previous' ? 'user-graduate' : 'clock-rotate-left'; ?> me-1"></i><?php echo $tsView === 'previous' ? 'My current students' : 'Previous students'; ?></a>
 </div>
 <?php foreach (['success_msg' => 'success', 'error_msg' => 'danger'] as $k => $c): if (!empty($_SESSION[$k])): ?><div class="alert alert-<?php echo $c; ?> py-2"><?php echo htmlspecialchars($_SESSION[$k]); unset($_SESSION[$k]); ?></div><?php endif; endforeach; ?>
+<?php
+$missingGuardian = $tsView === 'previous' ? [] : array_values(array_filter($students, fn($s) => empty($guardianPhones[$s['id']] ?? '')));
+if (!empty($missingGuardian)): ?>
+<div class="alert alert-warning d-flex align-items-start gap-2">
+    <i class="fas fa-triangle-exclamation mt-1"></i>
+    <div><?php echo count($missingGuardian); ?> of your students have no parent/guardian phone number on file: <strong><?php echo htmlspecialchars(implode(', ', array_column($missingGuardian, 'full_name'))); ?></strong>. Open a student and add it, or ask them to fill it in on their own dashboard.</div>
+</div>
+<?php endif; ?>
 <?php if (empty($students)): ?>
     <div class="card-tutor"><div class="as-empty"><i class="fas fa-user-graduate"></i><?php echo $tsView === 'previous' ? 'No previous students yet. Students who complete or get their certificate appear here.' : 'No current students. New students assigned to you appear here.'; ?></div></div>
 <?php else: ?>
@@ -96,6 +106,9 @@ ob_start();
             <?php elseif (!empty($s['studies_completed_at'])): ?><span class="badge bg-info text-dark">Completed</span>
             <?php else: ?><span class="badge bg-light text-dark border">In progress</span><?php endif; ?>
         </div>
+        <?php if (empty($guardianPhones[$s['id']] ?? '')): ?>
+        <div><a href="view.php?id=<?php echo (int) $s['id']; ?>#guardian" class="badge bg-warning text-dark text-decoration-none"><i class="fas fa-triangle-exclamation me-1"></i>No parent/guardian phone</a></div>
+        <?php endif; ?>
         <div class="ts-course"><i class="fas fa-book-open me-1 text-success"></i><?php echo htmlspecialchars($s['course_title']); ?>
             <?php if ($p['total']): ?><div class="progress mt-2" style="height:6px"><div class="progress-bar" style="width:<?php echo (int) $p['percent']; ?>%"></div></div><?php endif; ?>
         </div>

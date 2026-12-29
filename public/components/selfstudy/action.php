@@ -16,9 +16,10 @@ $saveAll = function () use ($db, $viewer, $id, $now): array {
     $course = $id ? sst_course($db, $viewer, $id) : null;
     if ($id && (!$course || !$course['can_edit'])) return [false, $id, 'You cannot change this course.'];
     if (!$id && $viewer['role'] !== 'tutor') return [false, 0, 'Only a tutor can create a self-study course.'];
-    $in = ['title' => $_POST['title'] ?? '', 'short_description' => $_POST['short_description'] ?? '', 'level' => $_POST['level'] ?? '', 'checkpoint_minutes' => $_POST['checkpoint_minutes'] ?? 45, 'final_minutes' => $_POST['final_minutes'] ?? 60];
+    $in = ['title' => $_POST['title'] ?? '', 'short_description' => $_POST['short_description'] ?? '', 'level' => $_POST['level'] ?? '', 'checkpoint_minutes' => $_POST['checkpoint_minutes'] ?? 45, 'final_minutes' => $_POST['final_minutes'] ?? 60, 'subject_id' => $_POST['subject_id'] ?? '',
+           'quiz_questions' => $_POST['quiz_questions'] ?? 12, 'checkpoint_questions' => $_POST['checkpoint_questions'] ?? 30, 'final_questions' => $_POST['final_questions'] ?? 40];
     $r = sst_save_details($db, $viewer, $id ?: null, $in, $now);
-    if (!$r['ok']) { $_SESSION['sst_form'] = ['id' => $id, 'data' => ['title' => (string) $in['title'], 'short_description' => (string) $in['short_description'], 'level' => (string) $in['level']]]; return [false, $id, $r['error']]; }
+    if (!$r['ok']) { $_SESSION['sst_form'] = ['id' => $id, 'data' => ['title' => (string) $in['title'], 'short_description' => (string) $in['short_description'], 'level' => (string) $in['level'], 'subject_id' => (int) $in['subject_id']]]; return [false, $id, $r['error']]; }
     $cid = (int) $r['id'];
     $crop = isset($_POST['crop_w']) && $_POST['crop_w'] !== '' ? ['x' => (int) ($_POST['crop_x'] ?? 0), 'y' => (int) ($_POST['crop_y'] ?? 0), 'w' => (int) $_POST['crop_w']] : null;
     $cover = sst_apply_cover($db, $cid, $_FILES['cover'] ?? null, $crop, $now);

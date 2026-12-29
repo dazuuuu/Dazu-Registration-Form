@@ -42,28 +42,43 @@ require_once __DIR__ . '/../../../app/v1/services/StaffCalendar.php';
 $tlStaffCal = scal_can_see_menu($tlDb, $tlUid);
 // [key, label, icon, href, active, on tab bar, section heading, short tab label, badge count]
 $tlItems = [
+    // Home
     ['dashboard', 'Dashboard', 'fa-house', url('tutor/dashboard/index.php'), $tlDir === 'dashboard', true, null, 'Home'],
-    ['students', 'My Students', 'fa-user-graduate', url('tutor/students/index.php'), $tlDir === 'students' && basename($_SERVER['PHP_SELF']) !== 'previous.php', true, null, 'Students'],
+
+    // Students
+    ['students', 'My Students', 'fa-user-graduate', url('tutor/students/index.php'), $tlDir === 'students' && basename($_SERVER['PHP_SELF']) !== 'previous.php', true, 'Students', 'Students'],
     ['previous', 'Previous Students', 'fa-clock-rotate-left', url('tutor/students/previous.php'), basename($_SERVER['PHP_SELF']) === 'previous.php', false],
-    ['finance', 'Finance', 'fa-wallet', url('tutor/finance/index.php'), $tlDir === 'finance', false],
     ['progress', 'Student Progress', 'fa-chart-line', url('tutor/progress/index.php'), $tlDir === 'progress', false],
+    ['certificates', 'Certificate requests', 'fa-award', url('tutor/certificates/index.php'), $tlDir === 'certificates', false, null, 'Certificates', $tlCertPending],
+
+    // Teaching: assignments, grading, quizzes, capstone
+    ['assignments', 'Assignments', 'fa-file-pen', url('tutor/assignments/index.php'), $tlDir === 'assignments' && basename($_SERVER['PHP_SELF']) !== 'reset.php', false, 'Teaching'],
     ['submissions', 'Submissions', 'fa-clipboard-check', url('tutor/submissions/index.php'), $tlDir === 'submissions', true, null, 'Grade', $tlAwaiting],
+    ['quizzes', 'Quizzes', 'fa-circle-question', url('tutor/quizzes/index.php'), $tlDir === 'quizzes', false],
+    ['capstone', 'Capstone', 'fa-graduation-cap', url('tutor/capstone/index.php'), $tlDir === 'capstone', false],
+    ['assessments', 'Assessments', 'fa-user-shield', url('tutor/assessments/index.php'), $tlDir === 'assessments', false],
+    ['reset', 'Reset a course', 'fa-rotate-left', url('tutor/assignments/reset.php'), basename($_SERVER['PHP_SELF']) === 'reset.php', false],
+
+    // Courses & schedule
+    ['courses', 'My Courses', 'fa-book-open', url('tutor/courses/index.php'), $tlDir === 'courses', false, 'Courses'],
     ['modules', 'Course Builder', 'fa-layer-group', url('tutor/modules/index.php'), $tlDir === 'modules', true, null, 'Builder'],
-    ['timetable', 'Timetables', 'fa-table-list', url('tutor/timetable/index.php'), $tlDir === 'timetable', false, 'Teaching'],
-    ['calendar', 'Class Calendar', 'fa-calendar-days', url('tutor/calendar/index.php'), $tlDir === 'calendar', false],
-    ...($tlStaffCal ? [['staffcalendar', 'Staff Calendar', 'fa-calendar-check', url('tutor/staffcalendar/index.php'), $tlDir === 'staffcalendar', false]] : []),
-    ['courses', 'My Courses', 'fa-book-open', url('tutor/courses/index.php'), $tlDir === 'courses', false],
     ['selfstudy', 'Self-study', 'fa-laptop-code', url('tutor/selfstudy/index.php'), $tlDir === 'selfstudy', false],
     ['resources', 'Resources', 'fa-folder-open', url('tutor/resources/index.php'), $tlDir === 'resources', false],
-    ['assignments', 'Assignments', 'fa-file-pen', url('tutor/assignments/index.php'), $tlDir === 'assignments' && basename($_SERVER['PHP_SELF']) !== 'reset.php', false],
-    ['reset', 'Reset a course', 'fa-rotate-left', url('tutor/assignments/reset.php'), basename($_SERVER['PHP_SELF']) === 'reset.php', false],
-    ['capstone', 'Capstone', 'fa-graduation-cap', url('tutor/capstone/index.php'), $tlDir === 'capstone', false],
-    ['certificates', 'Certificate requests', 'fa-award', url('tutor/certificates/index.php'), $tlDir === 'certificates', false, null, 'Certificates', $tlCertPending],
-    ['quizzes', 'Quizzes', 'fa-circle-question', url('tutor/quizzes/index.php'), $tlDir === 'quizzes', false],
-    ['announcements', 'Announcements', 'fa-bullhorn', url('tutor/announcements/index.php'), $tlDir === 'announcements', false],
+    ['timetable', 'Timetables', 'fa-table-list', url('tutor/timetable/index.php'), $tlDir === 'timetable', false],
+    ['calendar', 'Class Calendar', 'fa-calendar-days', url('tutor/calendar/index.php'), $tlDir === 'calendar', false],
+    ...($tlStaffCal ? [['staffcalendar', 'Staff Calendar', 'fa-calendar-check', url('tutor/staffcalendar/index.php'), $tlDir === 'staffcalendar', false]] : []),
+
+    // Communication
+    ['announcements', 'Announcements', 'fa-bullhorn', url('tutor/announcements/index.php'), $tlDir === 'announcements', false, 'Communication'],
+    ['notifications', 'Notifications', 'fa-bell', url('tutor/notifications/index.php'), $tlDir === 'notifications', false],
+
+    // Admin & account
+    ['finance', 'Finance', 'fa-wallet', url('tutor/finance/index.php'), $tlDir === 'finance', false, 'Account'],
     ['helpers', 'Intern Helpers', 'fa-hands-helping', url('tutor/helpers/index.php'), $tlDir === 'helpers', false],
-    ['notifications', 'Notifications', 'fa-bell', url('tutor/notifications/index.php'), $tlDir === 'notifications', false, 'Account'],
     ['profile', 'My profile & ID', 'fa-id-badge', url('tutor/profile/index.php'), $tlDir === 'profile', false],
+    ['apis', 'API Exams', 'fa-flag-checkered', url('tutor/apis/exam.php'), $tlDir === 'apis' && basename($_SERVER['PHP_SELF'] ?? '') === 'exam.php', false],
+    ['apis', 'API Playground', 'fa-plug', url('tutor/apis/index.php'), $tlDir === 'apis' && basename($_SERVER['PHP_SELF'] ?? '') === 'index.php', false],
+    ['apis', 'API Sandbox', 'fa-flask', url('tutor/apis/sandbox.php'), $tlDir === 'apis' && in_array(basename($_SERVER['PHP_SELF'] ?? ''), ['sandbox.php', 'student_sandbox.php'], true), false],
 ];
 if ($tlAdmin) {
     $tlItems[] = ['admin', 'Admin portal', 'fa-user-shield', url('admin/dashboard.php'), false, false];
@@ -86,39 +101,44 @@ $tlOn = fn(array $dirs) => in_array($tlDir, $dirs, true);
 $tlFile = basename($_SERVER['PHP_SELF']);
 $shell['tabs'] = [
     ['link', 'Home', 'fa-house', url('tutor/dashboard/index.php'), $tlOn(['dashboard'])],
-    ['sheet', 'system', 'System', 'fa-sliders', [
-        ['New announcement', 'fa-pen', url('tutor/announcements/index.php?new=1'), false],
-        ['Announcements', 'fa-bullhorn', url('tutor/announcements/index.php#received'), $tlOn(['announcements'])],
-        ['Notifications', 'fa-bell', url('tutor/notifications/index.php'), $tlOn(['notifications'])],
-        ['Alerts on phone', 'fa-mobile-screen', '#alerts', false],
-        ['Install app', 'fa-download', '#install', false],
-    ], $tlOn(['notifications', 'announcements'])],
-    ['link', 'Students', 'fa-user-graduate', url('tutor/students/index.php'), $tlOn(['students'])],
+    ['sheet', 'students', 'Students', 'fa-user-graduate', [
+        ['My students', 'fa-user-graduate', url('tutor/students/index.php'), $tlOn(['students']) && basename($_SERVER['PHP_SELF']) !== 'previous.php'],
+        ['Previous students', 'fa-clock-rotate-left', url('tutor/students/previous.php'), basename($_SERVER['PHP_SELF']) === 'previous.php'],
+        ['Student progress', 'fa-chart-line', url('tutor/progress/index.php'), $tlOn(['progress'])],
+        ['Certificate requests' . ($tlCertPending ? ' (' . $tlCertPending . ')' : ''), 'fa-award', url('tutor/certificates/index.php'), $tlOn(['certificates'])],
+    ], $tlOn(['students', 'progress', 'certificates'])],
+    ['sheet', 'teaching', 'Teaching', 'fa-file-pen', [
+        ['Assignments', 'fa-file-pen', url('tutor/assignments/index.php'), $tlOn(['assignments']) && basename($_SERVER['PHP_SELF']) !== 'reset.php'],
+        ['Grade work' . ($tlAwaiting ? ' (' . $tlAwaiting . ')' : ''), 'fa-clipboard-check', url('tutor/submissions/index.php'), $tlOn(['submissions'])],
+        ['Questions & quizzes', 'fa-circle-question', url('tutor/quizzes/index.php'), $tlOn(['quizzes'])],
+        ['Capstone', 'fa-graduation-cap', url('tutor/capstone/index.php'), $tlOn(['capstone'])],
+        ['Assessments', 'fa-user-shield', url('tutor/assessments/index.php'), $tlOn(['assessments'])],
+        ['Reset a course', 'fa-rotate-left', url('tutor/assignments/reset.php'), basename($_SERVER['PHP_SELF']) === 'reset.php'],
+    ], $tlOn(['assignments', 'submissions', 'quizzes', 'capstone', 'assessments'])],
     ['sheet', 'courses', 'Courses', 'fa-book-open', [
+        ['My courses', 'fa-book-open', url('tutor/courses/index.php'), $tlOn(['courses'])],
+        ['Course builder', 'fa-layer-group', url('tutor/modules/index.php'), $tlOn(['modules'])],
+        ['Self-study', 'fa-laptop-code', url('tutor/selfstudy/index.php'), $tlOn(['selfstudy'])],
+        ['Resources', 'fa-folder-open', url('tutor/resources/index.php'), $tlOn(['resources'])],
         ['Timetables', 'fa-table-list', url('tutor/timetable/index.php'), $tlOn(['timetable'])],
         ['Class Calendar', 'fa-calendar-days', url('tutor/calendar/index.php'), $tlOn(['calendar'])],
         ...($tlStaffCal ? [['Staff Calendar', 'fa-calendar-check', url('tutor/staffcalendar/index.php'), $tlOn(['staffcalendar'])]] : []),
-        ['My courses', 'fa-book-open', url('tutor/courses/index.php'), $tlOn(['courses'])],
-        ['Self-study', 'fa-laptop-code', url('tutor/selfstudy/index.php'), $tlOn(['selfstudy'])],
-        ['Course builder', 'fa-layer-group', url('tutor/modules/index.php'), $tlOn(['modules'])],
-        ['Resources', 'fa-folder-open', url('tutor/resources/index.php'), $tlOn(['resources'])],
-        ['Questions & quizzes', 'fa-circle-question', url('tutor/quizzes/index.php'), $tlOn(['quizzes'])],
-        ['Student progress', 'fa-chart-line', url('tutor/progress/index.php'), $tlOn(['progress'])],
-        ['Assignments', 'fa-file-pen', url('tutor/assignments/index.php'), $tlOn(['assignments'])],
-        ['Reset a course', 'fa-rotate-left', url('tutor/assignments/reset.php'), false],
-        ['Capstone', 'fa-graduation-cap', url('tutor/capstone/index.php'), $tlOn(['capstone'])],
-        ['Certificate requests' . ($tlCertPending ? ' (' . $tlCertPending . ')' : ''), 'fa-award', url('tutor/certificates/index.php'), $tlOn(['certificates'])],
-        ['Grade work' . ($tlAwaiting ? ' (' . $tlAwaiting . ')' : ''), 'fa-clipboard-check', url('tutor/submissions/index.php'), $tlOn(['submissions'])],
-    ], $tlOn(['calendar', 'timetable', 'courses', 'selfstudy', 'modules', 'resources', 'quizzes', 'assignments', 'capstone', 'certificates', 'submissions', 'progress'])],
-    ['link', 'Assignments', 'fa-file-pen', url('tutor/assignments/index.php'), $tlOn(['assignments']), $tlAwaiting],
+    ], $tlOn(['courses', 'modules', 'selfstudy', 'resources', 'timetable', 'calendar', 'staffcalendar'])],
     ['sheet', 'more', 'More', 'fa-grip', array_merge(
-        [['Finance', 'fa-wallet', url('tutor/finance/index.php'), $tlOn(['finance'])],
-         ['Previous students', 'fa-clock-rotate-left', url('tutor/students/previous.php'), basename($_SERVER['PHP_SELF']) === 'previous.php'],
+        [['New announcement', 'fa-pen', url('tutor/announcements/index.php?new=1'), false],
+         ['Announcements', 'fa-bullhorn', url('tutor/announcements/index.php#received'), $tlOn(['announcements'])],
+         ['Notifications', 'fa-bell', url('tutor/notifications/index.php'), $tlOn(['notifications'])],
+         ['Finance', 'fa-wallet', url('tutor/finance/index.php'), $tlOn(['finance'])],
          ['My profile & ID', 'fa-id-badge', url('tutor/profile/index.php'), $tlOn(['profile'])],
-         ['Intern Helpers', 'fa-hands-helping', url('tutor/helpers/index.php'), $tlOn(['helpers'])]],
+         ['Intern Helpers', 'fa-hands-helping', url('tutor/helpers/index.php'), $tlOn(['helpers'])],
+         ['API Exams', 'fa-flag-checkered', url('tutor/apis/exam.php'), $tlOn(['apis'])],
+         ['API Playground', 'fa-plug', url('tutor/apis/index.php'), $tlOn(['apis'])],
+         ['API Sandbox', 'fa-flask', url('tutor/apis/sandbox.php'), $tlOn(['apis'])],
+         ['Alerts on phone', 'fa-mobile-screen', '#alerts', false],
+         ['Install app', 'fa-download', '#install', false]],
         $tlAdmin ? [['Admin portal', 'fa-user-shield', url('admin/dashboard.php'), false]] : [],
         [['Sign out', 'fa-arrow-right-from-bracket', '#logout', false]]
-    ), $tlOn(['profile', 'helpers', 'finance'])],
+    ), $tlOn(['profile', 'helpers', 'finance', 'apis', 'notifications', 'announcements'])],
 ];
 ?>
 <!DOCTYPE html>
