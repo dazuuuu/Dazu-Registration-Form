@@ -72,5 +72,15 @@ if (!function_exists('dazu_asset_v')) {
 <?php if (!empty($extra_js)) echo $extra_js; ?>
 <script src="<?php echo url('assets/js/dazu-loader.js'); ?>?v=1" defer data-logo="<?php echo url('assets/images/logo/logo.png'); ?>"></script>
 <script src="<?php echo url('assets/js/protect-images.js'); ?>?v=1" defer></script>
+<?php require_once __DIR__ . '/../../../app/v1/helpers/page_overrides.php'; if (pb_edit_mode()): ?>
+<style>
+[data-pb-field] { cursor: text; }
+[data-pb-field]:hover { outline: 2px dashed #2563eb; outline-offset: 3px; }
+[data-pb-field][contenteditable="true"] { outline: 2px solid #2563eb; outline-offset: 3px; background: rgba(37,99,235,.06); }
+[data-pb-color-field] { cursor: pointer; }
+[data-pb-color-field]:hover { outline: 2px dashed #f59e0b; outline-offset: 3px; }
+</style>
+<script src="<?php echo htmlspecialchars(asset('js/pagebuilder/inline-edit.js')); ?>?v=<?php echo filemtime(public_path('assets/js/pagebuilder/inline-edit.js')); ?>" defer></script>
+<?php endif; ?>
 </body>
 </html>

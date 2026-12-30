@@ -93,6 +93,26 @@ static $dazuCatStylesPrinted = false;
 }
 .dazu-course-search input::-webkit-search-cancel-button { cursor: pointer; }
 
+.dazu-course-suggest {
+  position: absolute; left: 0; right: 0; top: calc(100% + 6px);
+  background: #fff; border: 1px solid #e8edf3; border-radius: 14px;
+  box-shadow: 0 16px 32px -16px rgba(15, 23, 42, .22);
+  overflow: hidden; z-index: 20;
+}
+.dazu-course-suggest[hidden] { display: none; }
+.dazu-course-suggest button {
+  display: block; width: 100%; text-align: left;
+  padding: .7rem 1rem; background: none; border: 0; cursor: pointer;
+  font: inherit; font-size: .82rem; font-weight: 700; color: #0f172a;
+}
+.dazu-course-suggest button small {
+  display: block; font-size: .68rem; font-weight: 700; color: #94a3b8;
+  text-transform: uppercase; letter-spacing: .04em; margin-top: .1rem;
+}
+.dazu-course-suggest button:hover,
+.dazu-course-suggest button.is-active { background: #f0fdf4; color: #128a3e; }
+.dazu-course-suggest button + button { border-top: 1px solid #f1f5f9; }
+
 /* --- category pills --- */
 .dazu-course-cat-row {
   display: flex;
@@ -199,7 +219,10 @@ static $dazuCatStylesPrinted = false;
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         <label class="sr-only" for="<?php echo htmlspecialchars($searchId, ENT_QUOTES); ?>">Search courses</label>
         <input type="search" id="<?php echo htmlspecialchars($searchId, ENT_QUOTES); ?>"
-               placeholder="Search courses, skills, tools..." autocomplete="off" spellcheck="false">
+               placeholder="Search courses, skills, tools..." autocomplete="off" spellcheck="false"
+               role="combobox" aria-expanded="false" aria-autocomplete="list"
+               aria-controls="<?php echo htmlspecialchars($searchId, ENT_QUOTES); ?>-suggest">
+        <div class="dazu-course-suggest" id="<?php echo htmlspecialchars($searchId, ENT_QUOTES); ?>-suggest" role="listbox" hidden></div>
       </div>
     <?php endif; ?>
 

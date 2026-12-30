@@ -154,12 +154,63 @@
     if (ctx.searchEl) {
       var timer = null;
       ctx.query = normalise(ctx.searchEl.value);   // browsers restore inputs on back/reload
+      var suggestEl = document.getElementById(ctx.searchEl.id + '-suggest');
+      var suggestItems = ctx.items
+        .map(function (wrap) {
+          var title = wrap.getAttribute('data-course-title');
+          var url = wrap.getAttribute('data-course-url');
+          return title && url ? { title: title, url: url, needle: normalise(title) } : null;
+        })
+        .filter(Boolean);
+
+      function closeSuggest() {
+        if (!suggestEl) return;
+        suggestEl.hidden = true;
+        suggestEl.innerHTML = '';
+        ctx.searchEl.setAttribute('aria-expanded', 'false');
+      }
+
+      function renderSuggest(query) {
+        if (!suggestEl || !query) { closeSuggest(); return; }
+        // Prefix match first (typing "C" surfaces "Cybersecurity..." before an unrelated
+        // course that merely mentions a C-word in its description), then "contains" as a
+        // fallback so a mid-word guess (e.g. "security") still finds something.
+        var starts = [], contains = [];
+        suggestItems.forEach(function (item) {
+          if (item.needle.indexOf(query) === 0) starts.push(item);
+          else if (item.needle.indexOf(query) !== -1) contains.push(item);
+        });
+        var matches = starts.concat(contains).slice(0, 6);
+        if (!matches.length) { closeSuggest(); return; }
+        suggestEl.innerHTML = matches.map(function (item) {
+          return '<button type="button" role="option" data-url="' + item.url.replace(/"/g, '&quot;') + '">'
+            + item.title.replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; })
+            + '<small>Open course</small></button>';
+        }).join('');
+        suggestEl.hidden = false;
+        ctx.searchEl.setAttribute('aria-expanded', 'true');
+      }
+
+      if (suggestEl) {
+        suggestEl.addEventListener('click', function (e) {
+          var btn = e.target.closest('button[data-url]');
+          if (btn) window.location.href = btn.getAttribute('data-url');
+        });
+        document.addEventListener('click', function (e) {
+          if (e.target !== ctx.searchEl && !suggestEl.contains(e.target)) closeSuggest();
+        });
+      }
+
       ctx.searchEl.addEventListener('input', function () {
         window.clearTimeout(timer);
         timer = window.setTimeout(function () {
           ctx.query = normalise(ctx.searchEl.value);
           apply(ctx);
+          renderSuggest(ctx.query);
         }, 120);
+      });
+      ctx.searchEl.addEventListener('focus', function () {
+        if (ctx.query) renderSuggest(ctx.query);
       });
       ctx.searchEl.addEventListener('keydown', function (e) {
         if (e.key === 'Escape' && ctx.searchEl.value !== '') {
@@ -167,6 +218,10 @@
           ctx.searchEl.value = '';
           ctx.query = '';
           apply(ctx);
+          closeSuggest();
+        } else if (e.key === 'Enter' && suggestEl && !suggestEl.hidden) {
+          var first = suggestEl.querySelector('button[data-url]');
+          if (first) { e.preventDefault(); window.location.href = first.getAttribute('data-url'); }
         }
       });
     }

@@ -98,6 +98,22 @@ if (isset($pdo) && $pdo instanceof PDO) {
 } else {
     $heroSlides = $defaultHeroSlides;
 }
+
+/* Simple Page Editor overrides — text/button edits made in admin/pagebuilder/simple.php for the
+   homepage hero's first slide. Images and the carousel itself are unaffected; this only swaps in
+   admin-entered copy and button colour/size for slide 1, falling back to the copy above untouched. */
+require_once __DIR__ . '/../../../app/v1/helpers/page_overrides.php';
+if (!empty($heroSlides[0])) {
+    $heroSlides[0]['eyebrow'] = pb_field('homepage', 'hero.eyebrow', $heroSlides[0]['eyebrow']);
+    $heroSlides[0]['accent'] = pb_field('homepage', 'hero.accent', $heroSlides[0]['accent']);
+    $heroSlides[0]['title'] = pb_field('homepage', 'hero.title', $heroSlides[0]['title']);
+    $heroSlides[0]['text'] = pb_field('homepage', 'hero.text', $heroSlides[0]['text']);
+    $heroSlides[0]['cta1']['label'] = pb_field('homepage', 'hero.cta1_label', $heroSlides[0]['cta1']['label']);
+    $heroSlides[0]['cta2']['label'] = pb_field('homepage', 'hero.cta2_label', $heroSlides[0]['cta2']['label']);
+}
+$heroBtnColor = pb_field('homepage', 'hero.btn_color', '#15a24a');
+$heroBtnSize = pb_field('homepage', 'hero.btn_size', '1rem');
+$pbEditMode = pb_edit_mode();
 ?>
 <style>
 /* Inline rather than assets/css: sw.js caches every .css file, and PHP output is
@@ -304,6 +320,12 @@ if (isset($pdo) && $pdo instanceof PDO) {
   .dazu-hero__panel { grid-template-columns: 1fr; gap: 0; }
 }
 </style>
+<style>
+.dazu-hero__panel:first-of-type .dazu-hero__btn--primary {
+  background: <?php echo htmlspecialchars($heroBtnColor, ENT_QUOTES); ?>;
+  font-size: <?php echo htmlspecialchars($heroBtnSize, ENT_QUOTES); ?>;
+}
+</style>
 
 <section class="dazu-hero" id="dazu-hero" aria-roledescription="carousel" aria-label="Dazu Training Institute highlights">
   <div class="dazu-hero__inner">
@@ -329,23 +351,23 @@ if (isset($pdo) && $pdo instanceof PDO) {
           <div>
             <p class="dazu-hero__eyebrow">
               <svg viewBox="0 0 48 12" fill="none" aria-hidden="true"><path d="M0 6h42" stroke="currentColor" stroke-width="2"/><path d="M38 2l5 4-5 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              <span><?php echo htmlspecialchars($slide['eyebrow']); ?></span>
+              <span<?php echo $i === 0 ? pb_edit_attr($pbEditMode, 'hero.eyebrow') : ''; ?>><?php echo htmlspecialchars($slide['eyebrow']); ?></span>
             </p>
 
             <h1 class="dazu-hero__title">
-              <span class="accent"><?php echo htmlspecialchars($slide['accent']); ?></span>
-              <span class="main"><?php echo htmlspecialchars($slide['title']); ?></span>
+              <span class="accent"<?php echo $i === 0 ? pb_edit_attr($pbEditMode, 'hero.accent') : ''; ?>><?php echo htmlspecialchars($slide['accent']); ?></span>
+              <span class="main"<?php echo $i === 0 ? pb_edit_attr($pbEditMode, 'hero.title') : ''; ?>><?php echo htmlspecialchars($slide['title']); ?></span>
             </h1>
 
-            <p class="dazu-hero__text"><?php echo htmlspecialchars($slide['text']); ?></p>
+            <p class="dazu-hero__text"<?php echo $i === 0 ? pb_edit_attr($pbEditMode, 'hero.text') : ''; ?>><?php echo htmlspecialchars($slide['text']); ?></p>
 
             <div class="dazu-hero__ctas">
-              <a class="dazu-hero__btn dazu-hero__btn--primary" href="<?php echo htmlspecialchars($slide['cta1']['url'], ENT_QUOTES); ?>">
-                <?php echo htmlspecialchars($slide['cta1']['label']); ?>
+              <a class="dazu-hero__btn dazu-hero__btn--primary" href="<?php echo htmlspecialchars($slide['cta1']['url'], ENT_QUOTES); ?>"<?php echo ($i === 0 && $pbEditMode) ? ' data-pb-color-field="hero.btn_color" data-pb-size-field="hero.btn_size"' : ''; ?>>
+                <span<?php echo $i === 0 ? pb_edit_attr($pbEditMode, 'hero.cta1_label') : ''; ?>><?php echo htmlspecialchars($slide['cta1']['label']); ?></span>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
               </a>
               <a class="dazu-hero__btn dazu-hero__btn--dark" href="<?php echo htmlspecialchars($slide['cta2']['url'], ENT_QUOTES); ?>">
-                <?php echo htmlspecialchars($slide['cta2']['label']); ?>
+                <span<?php echo $i === 0 ? pb_edit_attr($pbEditMode, 'hero.cta2_label') : ''; ?>><?php echo htmlspecialchars($slide['cta2']['label']); ?></span>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
               </a>
             </div>

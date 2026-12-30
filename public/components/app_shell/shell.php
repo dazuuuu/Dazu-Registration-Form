@@ -25,14 +25,55 @@ $shAvatar = !empty($sh['photo'])
 <aside class="as-side d-none d-lg-flex" id="asSide" aria-label="Main navigation">
     <a class="as-logo" href="<?php echo $shE($sh['items'][0][3] ?? '#'); ?>"><img src="<?php echo $shE(brand_url('logo')); ?>" alt="Dazu Training Institute"></a>
     <span class="as-role"><i class="fas fa-circle" style="font-size:.4rem"></i><?php echo $shE($sh['role']); ?></span>
-    <nav class="as-nav">
-        <?php foreach ($sh['items'] as $it): ?>
-            <?php if (!empty($it[6])): ?><div class="as-sep"><?php echo $shE($it[6]); ?></div><?php endif; ?>
-            <a href="<?php echo $shE($it[3]); ?>" class="<?php echo !empty($it[4]) ? 'on' : ''; ?>"<?php echo !empty($it[4]) ? ' aria-current="page"' : ''; ?>>
-                <i class="fas <?php echo $shE($it[2]); ?>"></i><span><?php echo $shE($it[1]); ?></span>
-                <?php if (!empty($it[8])): ?><span class="ms-auto badge rounded-pill" style="background:var(--g);color:#fff" aria-label="<?php echo (int) $it[8]; ?> waiting"><?php echo (int) $it[8]; ?></span><?php endif; ?></a>
+    <nav class="as-nav" id="asNav">
+        <?php
+        $shTop = []; $shGroups = [];
+        foreach ($sh['items'] as $it) {
+            if (!empty($it[6])) $shGroups[] = ['label' => $it[6], 'items' => []];
+            if (empty($shGroups)) $shTop[] = $it; else $shGroups[count($shGroups) - 1]['items'][] = $it;
+        }
+        $shLinkHtml = function ($it) use ($shE) {
+            return '<a href="' . $shE($it[3]) . '" class="' . (!empty($it[4]) ? 'on' : '') . '"' . (!empty($it[4]) ? ' aria-current="page"' : '') . '>'
+                . '<i class="fas ' . $shE($it[2]) . '"></i><span>' . $shE($it[1]) . '</span>'
+                . (!empty($it[8]) ? '<span class="ms-auto badge rounded-pill" style="background:var(--g);color:#fff" aria-label="' . (int) $it[8] . ' waiting">' . (int) $it[8] . '</span>' : '')
+                . '</a>';
+        };
+        ?>
+        <?php foreach ($shTop as $it) echo $shLinkHtml($it); ?>
+        <?php foreach ($shGroups as $gi => $g):
+            $gActive = false;
+            foreach ($g['items'] as $it) if (!empty($it[4])) $gActive = true;
+            $gid = 'asGrp' . $gi;
+        ?>
+        <div class="as-group<?php echo $gActive ? ' is-active' : ''; ?>">
+            <button type="button" class="as-grouptoggle" data-as-group="<?php echo $gid; ?>" aria-expanded="<?php echo $gActive ? 'true' : 'false'; ?>">
+                <span><?php echo $shE($g['label']); ?></span>
+                <i class="fas fa-chevron-down"></i>
+            </button>
+            <div class="as-groupbody" id="<?php echo $gid; ?>"<?php echo $gActive ? '' : ' hidden'; ?>>
+                <?php foreach ($g['items'] as $it) echo $shLinkHtml($it); ?>
+            </div>
+        </div>
         <?php endforeach; ?>
     </nav>
+    <script>(function () {
+        var nav = document.getElementById('asNav');
+        if (!nav) return;
+        nav.querySelectorAll('.as-grouptoggle').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var body = document.getElementById(btn.getAttribute('data-as-group'));
+                var isOpen = btn.getAttribute('aria-expanded') === 'true';
+                nav.querySelectorAll('.as-grouptoggle').forEach(function (other) {
+                    if (other === btn) return;
+                    other.setAttribute('aria-expanded', 'false');
+                    var ob = document.getElementById(other.getAttribute('data-as-group'));
+                    if (ob) ob.hidden = true;
+                });
+                btn.setAttribute('aria-expanded', isOpen ? 'false' : 'true');
+                if (body) body.hidden = isOpen;
+            });
+        });
+    })();</script>
     <div class="as-me">
         <?php echo $shAvatar; ?>
         <div style="min-width:0"><div class="nm"><?php echo $shE($sh['user']); ?></div><div class="sb"><?php echo $shE($sh['user_sub'] ?? ''); ?></div></div>

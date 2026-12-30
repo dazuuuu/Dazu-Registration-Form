@@ -79,16 +79,22 @@ $visibleCount = $activeCategoryId === 0
     ? $totalCourseCount
     : count(array_filter($courses, static fn($c) => (int)($c['_display_category_id'] ?? 0) === $activeCategoryId));
 
+require_once __DIR__ . '/../../app/v1/helpers/page_overrides.php';
+$pbEditMode = pb_edit_mode();
+$coursesEyebrow = pb_field('courses', 'courses.eyebrow', 'Practical Certifications');
+$coursesTitle = pb_field('courses', 'courses.title', 'Our Technology Courses');
+$coursesText = pb_field('courses', 'courses.text', 'Every track we run is listed below. Search or filter by category, then open a course to view details and apply online.');
+
 ob_start();
 ?>
 <div class="bg-white min-h-screen py-6 md:py-16">
   <div class="max-w-[1280px] mx-auto px-4 md:px-8 lg:px-12 space-y-6 md:space-y-10">
     <div class="hidden md:block max-w-2xl">
-      <span class="text-[#15A24A] text-xs uppercase tracking-widest font-extrabold px-3 py-1 bg-green-50 border border-green-100 rounded-full">Practical Certifications</span>
-      <h1 class="text-4xl md:text-5xl font-extrabold tracking-tight text-slate-900 mt-4">Our Technology Courses</h1>
-      <p class="text-slate-600 font-medium leading-relaxed mt-3">Every track we run is listed below. Search or filter by category, then open a course to view details and apply online.</p>
+      <span class="text-[#15A24A] text-xs uppercase tracking-widest font-extrabold px-3 py-1 bg-green-50 border border-green-100 rounded-full"<?php echo pb_edit_attr($pbEditMode, 'courses.eyebrow'); ?>><?php echo htmlspecialchars($coursesEyebrow); ?></span>
+      <h1 class="text-4xl md:text-5xl font-extrabold tracking-tight text-slate-900 mt-4"<?php echo pb_edit_attr($pbEditMode, 'courses.title'); ?>><?php echo htmlspecialchars($coursesTitle); ?></h1>
+      <p class="text-slate-600 font-medium leading-relaxed mt-3"<?php echo pb_edit_attr($pbEditMode, 'courses.text'); ?>><?php echo htmlspecialchars($coursesText); ?></p>
     </div>
-    <h1 class="md:hidden text-2xl font-extrabold tracking-tight text-slate-900">Our Technology Courses</h1>
+    <h1 class="md:hidden text-2xl font-extrabold tracking-tight text-slate-900"><?php echo htmlspecialchars($coursesTitle); ?></h1>
 
     <div class="hidden md:block">
     <?php

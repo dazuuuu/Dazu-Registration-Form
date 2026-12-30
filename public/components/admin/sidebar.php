@@ -85,7 +85,7 @@ function isSmsSection($section) {
     </div>
     
     <div class="sidebar-nav">
-        <div class="nav flex-column">
+        <div class="nav flex-column" id="navAccordionTop">
             <?php ob_start(); // top-level items are reordered below (Settings → Sidebar Menu Order) ?>
             <?php
             require_once __DIR__ . '/../../../app/v1/helpers/tutor_permissions.php';
@@ -131,8 +131,8 @@ function isSmsSection($section) {
                     <span>System</span>
                     <i class="fas fa-chevron-down ms-auto" style="font-size: 12px;"></i>
                 </a>
-                <div class="collapse" id="systemMenu">
-                    <div class="ps-4 mt-2">
+                <div class="collapse" id="systemMenu" data-bs-parent="#navAccordionTop">
+                    <div class="ps-4 mt-2" id="navAccordionSystem">
                         <?php $ikOpen = 0; try { require_once __DIR__ . "/../../../app/v1/models/Connection.php"; $ikDb = \Models\Connection::getInstance()->getConnection(); $ikOpen = (int) $ikDb->query("SELECT COUNT(*) FROM enrolment_bookings WHERE status = 'waiting'")->fetchColumn(); } catch (Throwable $ikE) {} ?>
                         <?php $sysEnrolActive = in_array($current_dir, ['intakes', 'registrations'], true); ?>
                         <div class="nav-item">
@@ -142,7 +142,7 @@ function isSmsSection($section) {
                                 <span>Enrolment</span>
                                 <i class="fas fa-chevron-down ms-auto" style="font-size: 12px;"></i>
                             </a>
-                            <div class="collapse" id="sysEnrolMenu">
+                            <div class="collapse" id="sysEnrolMenu" data-bs-parent="#navAccordionSystem">
                                 <div class="ps-4 mt-2">
                                     <a href="<?php echo url('admin/intakes/index.php'); ?>"
                                        class="nav-link <?php echo $current_dir == 'intakes' && $current_page !== 'bookings.php' ? 'active' : ''; ?>">
@@ -173,7 +173,7 @@ function isSmsSection($section) {
                                 <span>Students</span>
                                 <i class="fas fa-chevron-down ms-auto" style="font-size: 12px;"></i>
                             </a>
-                            <div class="collapse" id="sysStudentsMenu">
+                            <div class="collapse" id="sysStudentsMenu" data-bs-parent="#navAccordionSystem">
                                 <div class="ps-4 mt-2">
                                     <a href="<?php echo url('admin/students/index.php'); ?>"
                                        class="nav-link <?php echo $current_dir == 'students' ? 'active' : ''; ?>">
@@ -221,7 +221,7 @@ function isSmsSection($section) {
                                 <span>Courses</span>
                                 <i class="fas fa-chevron-down ms-auto" style="font-size: 12px;"></i>
                             </a>
-                            <div class="collapse" id="sysCoursesMenu">
+                            <div class="collapse" id="sysCoursesMenu" data-bs-parent="#navAccordionSystem">
                                 <div class="ps-4 mt-2">
                                     <a href="<?php echo url('admin/courses/index.php'); ?>"
                                        class="nav-link <?php echo $current_dir == 'courses' && !in_array(basename($_SERVER['PHP_SELF'] ?? ''), ['brochure.php', 'subjects.php', 'classes.php'], true) ? 'active' : ''; ?>">
@@ -264,7 +264,7 @@ function isSmsSection($section) {
                                 <span>Tutors</span>
                                 <i class="fas fa-chevron-down ms-auto" style="font-size: 12px;"></i>
                             </a>
-                            <div class="collapse" id="sysTutorsMenu">
+                            <div class="collapse" id="sysTutorsMenu" data-bs-parent="#navAccordionSystem">
                                 <div class="ps-4 mt-2">
                                     <a href="<?php echo url('admin/tutors/index.php'); ?>"
                                        class="nav-link <?php echo $current_dir == 'tutors' ? 'active' : ''; ?>">
@@ -304,7 +304,7 @@ function isSmsSection($section) {
                     <span>Website Content</span>
                     <i class="fas fa-chevron-down ms-auto" style="font-size: 12px;"></i>
                 </a>
-                <div class="collapse" id="websiteMenu">
+                <div class="collapse" id="websiteMenu" data-bs-parent="#navAccordionTop">
                     <div class="ps-4 mt-2">
                         <?php $siteBlogActive = $current_dir == 'blogs'; ?>
                         <div class="nav-item">
@@ -352,6 +352,11 @@ function isSmsSection($section) {
                             <i class="fas fa-camera-retro"></i>
                             <span>Campus Media</span>
                         </a>
+                        <a href="<?php echo url('admin/pagebuilder/simple.php?page=homepage'); ?>"
+                           class="nav-link <?php echo isActive('pagebuilder', $current_dir, $current_page) ? 'active' : ''; ?>">
+                            <i class="fas fa-pen-to-square"></i>
+                            <span>Page Editor</span>
+                        </a>
                     </div>
                 </div>
             </div>
@@ -365,8 +370,8 @@ function isSmsSection($section) {
                     <span>Others</span>
                     <i class="fas fa-chevron-down ms-auto" style="font-size: 12px;"></i>
                 </a>
-                <div class="collapse" id="othersMenu">
-                    <div class="ps-4 mt-2">
+                <div class="collapse" id="othersMenu" data-bs-parent="#navAccordionTop">
+                    <div class="ps-4 mt-2" id="navAccordionOthers">
                         <?php
                         $sbScal = false;
                         try {
@@ -393,7 +398,7 @@ function isSmsSection($section) {
                                 <span>Announcements &amp; Notifications</span>
                                 <i class="fas fa-chevron-down ms-auto" style="font-size: 12px;"></i>
                             </a>
-                            <div class="collapse" id="othContentMenu">
+                            <div class="collapse" id="othContentMenu" data-bs-parent="#navAccordionOthers">
                                 <div class="ps-4 mt-2">
                                     <a href="<?php echo url('admin/announcements/index.php'); ?>"
                                        class="nav-link <?php echo $current_dir == 'announcements' ? 'active' : ''; ?>">
@@ -422,7 +427,7 @@ function isSmsSection($section) {
                                 <span>Monitoring</span>
                                 <i class="fas fa-chevron-down ms-auto" style="font-size: 12px;"></i>
                             </a>
-                            <div class="collapse" id="othMonitorMenu">
+                            <div class="collapse" id="othMonitorMenu" data-bs-parent="#navAccordionOthers">
                                 <div class="ps-4 mt-2">
                                     <a href="<?php echo url('admin/errors/index.php'); ?>"
                                        class="nav-link <?php echo $current_dir == 'errors' ? 'active' : ''; ?>">
@@ -458,7 +463,7 @@ function isSmsSection($section) {
                                 <span>Partners &amp; Resources</span>
                                 <i class="fas fa-chevron-down ms-auto" style="font-size: 12px;"></i>
                             </a>
-                            <div class="collapse" id="othPartnersMenu">
+                            <div class="collapse" id="othPartnersMenu" data-bs-parent="#navAccordionOthers">
                                 <div class="ps-4 mt-2">
                                     <a href="<?php echo url('admin/resources/index.php'); ?>"
                                        class="nav-link <?php echo $current_dir == 'resources' ? 'active' : ''; ?>">
@@ -489,7 +494,7 @@ function isSmsSection($section) {
                                 <span>Orders &amp; Store</span>
                                 <i class="fas fa-chevron-down ms-auto" style="font-size: 12px;"></i>
                             </a>
-                            <div class="collapse" id="othShopMenu">
+                            <div class="collapse" id="othShopMenu" data-bs-parent="#navAccordionOthers">
                                 <div class="ps-4 mt-2">
                                     <a href="<?php echo url('admin/orders/index.php'); ?>"
                                        class="nav-link <?php echo isActive('orders', $current_dir, $current_page) ? 'active' : ''; ?>">
@@ -535,7 +540,7 @@ function isSmsSection($section) {
                                 <span>Reports &amp; Records</span>
                                 <i class="fas fa-chevron-down ms-auto" style="font-size: 12px;"></i>
                             </a>
-                            <div class="collapse" id="othReportsMenu">
+                            <div class="collapse" id="othReportsMenu" data-bs-parent="#navAccordionOthers">
                                 <div class="ps-4 mt-2">
                                     <a href="<?php echo url('admin/progress/index.php'); ?>"
                                        class="nav-link <?php echo $current_dir == 'progress' ? 'active' : ''; ?>">
@@ -574,7 +579,7 @@ function isSmsSection($section) {
                                 <span>Site Tools</span>
                                 <i class="fas fa-chevron-down ms-auto" style="font-size: 12px;"></i>
                             </a>
-                            <div class="collapse" id="othToolsMenu">
+                            <div class="collapse" id="othToolsMenu" data-bs-parent="#navAccordionOthers">
                                 <div class="ps-4 mt-2">
                                     <a href="<?php echo url('admin/system/updates.php'); ?>"
                                        class="nav-link <?php echo $current_dir == 'system' && !in_array(basename($_SERVER['PHP_SELF'] ?? ''), ['emails.php', 'staff_emails.php'], true) ? 'active' : ''; ?>">
@@ -639,7 +644,7 @@ function isSmsSection($section) {
                                 <span>Account &amp; Settings</span>
                                 <i class="fas fa-chevron-down ms-auto" style="font-size: 12px;"></i>
                             </a>
-                            <div class="collapse" id="othAccountMenu">
+                            <div class="collapse" id="othAccountMenu" data-bs-parent="#navAccordionOthers">
                                 <div class="ps-4 mt-2">
                                     <a href="<?php echo url('profile/admin/'); ?>"
                                        class="nav-link <?php echo $current_page == 'profile.php' ? 'active' : ''; ?>">

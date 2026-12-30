@@ -157,6 +157,13 @@ $extra_head = ($extra_head ?? '') . '<script type="application/ld+json">' . json
 $h = fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
 $linkify = fn($t) => preg_replace('~https?://[^\s<]+[^\s<.,]~', '<a href="$0" class="ab-link">$0</a>', $h($t));
 
+require_once __DIR__ . '/../../app/v1/helpers/page_overrides.php';
+$pbEditMode = pb_edit_mode();
+$aboutEyebrow = pb_field('about', 'about.eyebrow', 'About DAZU Training Institute');
+$aboutTitle = pb_field('about', 'about.title', 'Building Skills. Empowering Careers. Driving Innovation.');
+$aboutSubhead = pb_field('about', 'about.subhead', 'Practical Technology, Professional and Vocational Skills Training in Kenya');
+$aboutText = pb_field('about', 'about.text', 'DAZU Training Institute is a multidisciplinary technology, professional and vocational training institution in Kenya, serving students and professionals in Nairobi, Thika and across Africa through flexible online learning.');
+
 ob_start();
 ?>
 
@@ -197,11 +204,11 @@ html{scroll-behavior:smooth}#who-we-are,#our-schools,#training-approach,#vision-
 <!-- Hero -->
 <section class="ab-sec" style="padding-top:64px">
   <div class="ab-wrap">
-    <span class="inline-block text-[#15A24A] text-xs uppercase tracking-widest font-extrabold px-3 py-1.5 bg-green-50 border border-green-200 rounded-full">About DAZU Training Institute</span>
-    <h1 class="ab-h2" style="font-size:clamp(2rem,4.5vw,3.25rem);margin-top:1rem">Building Skills. Empowering Careers. Driving Innovation.</h1>
-    <div style="font-weight:700;color:#0f172a;margin-bottom:1.2rem">Practical Technology, Professional and Vocational Skills Training in Kenya</div>
+    <span class="inline-block text-[#15A24A] text-xs uppercase tracking-widest font-extrabold px-3 py-1.5 bg-green-50 border border-green-200 rounded-full"<?php echo pb_edit_attr($pbEditMode, 'about.eyebrow'); ?>><?php echo $h($aboutEyebrow); ?></span>
+    <h1 class="ab-h2" style="font-size:clamp(2rem,4.5vw,3.25rem);margin-top:1rem"<?php echo pb_edit_attr($pbEditMode, 'about.title'); ?>><?php echo $h($aboutTitle); ?></h1>
+    <div style="font-weight:700;color:#0f172a;margin-bottom:1.2rem"<?php echo pb_edit_attr($pbEditMode, 'about.subhead'); ?>><?php echo $h($aboutSubhead); ?></div>
     <div class="ab-lead">
-      <p>DAZU Training Institute is a multidisciplinary technology, professional and vocational training institution in Kenya, serving students and professionals in Nairobi, Thika and across Africa through flexible online learning.</p>
+      <p<?php echo pb_edit_attr($pbEditMode, 'about.text'); ?>><?php echo $h($aboutText); ?></p>
       <div class="ab-fold" style="--peek:4.5rem">
       <p>We are dedicated to equipping individuals, graduates, entrepreneurs and organisations with practical, relevant and future-focused skills that respond to the changing demands of the workplace and the global economy.</p>
       <p>From Software Engineering, Cybersecurity, Data Science and Artificial Intelligence to Python Programming, Healthcare, Beauty and Business Training, our programmes are designed to help learners develop practical competencies, solve real-world problems and pursue meaningful professional opportunities.</p>

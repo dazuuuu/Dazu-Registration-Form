@@ -58,14 +58,19 @@ function contact_old(string $k): string {
     return htmlspecialchars($_POST[$k] ?? '', ENT_QUOTES, 'UTF-8');
 }
 
+require_once __DIR__ . '/../../app/v1/helpers/page_overrides.php';
+$pbEditMode = pb_edit_mode();
+$contactTitle = pb_field('contact', 'contact.title', 'Contact Dazu Training Institute');
+$contactText = pb_field('contact', 'contact.text', 'Have questions about tuition fees, study plans, physical labs, Nairobi classes, or online learning? Talk directly with our registrar.');
+
 ob_start();
 ?>
 <div class="bg-white min-h-screen py-16 text-slate-900">
   <div class="max-w-[1280px] mx-auto px-4 md:px-8 lg:px-12">
     <div class="max-w-2xl mb-16">
       <span class="text-green-600 text-xs uppercase tracking-widest font-extrabold px-3 py-1 bg-green-50 border border-green-200 rounded-full">Get in Touch</span>
-      <h1 class="text-4xl md:text-5xl font-extrabold tracking-tight text-slate-900 mt-4">Contact Dazu Training Institute</h1>
-      <p class="text-slate-600 font-medium leading-relaxed mt-3">Have questions about tuition fees, study plans, physical labs, Nairobi classes, or online learning? Talk directly with our registrar.</p>
+      <h1 class="text-4xl md:text-5xl font-extrabold tracking-tight text-slate-900 mt-4"<?php echo pb_edit_attr($pbEditMode, 'contact.title'); ?>><?php echo htmlspecialchars($contactTitle); ?></h1>
+      <p class="text-slate-600 font-medium leading-relaxed mt-3"<?php echo pb_edit_attr($pbEditMode, 'contact.text'); ?>><?php echo htmlspecialchars($contactText); ?></p>
     </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
